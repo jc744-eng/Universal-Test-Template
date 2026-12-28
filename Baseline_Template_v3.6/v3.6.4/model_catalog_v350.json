@@ -1,0 +1,494 @@
+{
+  "schema_version": "3.5.0",
+  "catalog_name": "Universal Test Template v3.5.0 curated medium/large (7B+) model catalog",
+  "description": "面向 AMD Radeon AI PRO R9700（31.86 GiB 显存）+ 约 24 GiB 容器主机内存上限、PyTorch 2.9.1+ROCm、Transformers 4.51.3 的离线适配中大模型档案。仅包含静态离线估算与生成参数规划，不含任何真实云端验证结论。",
+  "no_real_validation_claim": true,
+  "reference_runtime": {
+    "gpu": "R9700",
+    "vram_gib": 31.86,
+    "host_ram_gib": 24.0,
+    "torch": "2.9.1+rocm",
+    "transformers": "4.51.3"
+  },
+  "notes": "本目录为 v3.5.0 离线适配的中大模型（7B+）精选目录，面向 R9700（31.86 GiB 显存）+ 约 24 GiB 容器主机内存的参考环境（PyTorch 2.9.1+ROCm、Transformers 4.51.3）。所有条目状态均为 offline_adapted_pending_cloud_validation、real_validation_status=not_run；所有结论均为静态离线估算，不构成真实云端验证通过声明，且未联网、未下载模型。除基准模型的历史基线标注外，目录不包含任何 commit 哈希，注册时必须由云端解析真实 revision。",
+  "documentation": {
+    "status_meaning": "offline_adapted_pending_cloud_validation 表示仅完成离线适配（结构、资源估算、生成参数合并规则）；real_validation_status=not_run 表示尚未在真实 GPU 上加载或推理；compat_pending=true 表示等待云端验证。",
+    "revision_policy": "所有条目 revision_policy 均为 resolve_at_registration，pinned_revision 为 null；注册时由云端模型注册表从仓库解析并固定真实 commit。仅 Qwen2.5-Coder-7B-Instruct 的 known_baseline_revision 记录了历史固定基线 revision，明确标注仅为历史基线（historical_fixed_baseline_only_not_currently_resolved），不代表当前解析结果，不得直接当作已解析 revision 使用。",
+    "weights_formula": "weights_gib = parameter_count * dtype_bytes / 2^30；float16 与 bfloat16 为 2 字节，float32 为 4 字节。parameter_count 依据公开模型配置（层数、隐藏维度、注意力头、KV 头、MLP 维度、词表）静态汇总取整，实际 safetensors 文件字节数可能略有差异；权重表保留 3 位小数。",
+    "resource_formulas": {
+      "weights_gib": "parameter_count * dtype_bytes / 2^30",
+      "kv_cache_gib": "2 * layers * num_key_value_heads * head_dim * dtype_bytes * total_kv_tokens / 2^30，其中 total_kv_tokens = context_tokens + max_new_tokens（KV 与权重使用同一精度字节数，其中 K 与 V 各占一份）",
+      "activation_overhead_gib": "max(0.75, 0.03 * weights_gib) + total_kv_tokens / 1024 * 0.04（激活值固定下限或权重的 3% 取大者，加随总 token 数线性增长的注意力/长上下文工作区）",
+      "safety_margin_gib": "safety_ratio * gpu_vram_gib（默认 safety_ratio=0.07）",
+      "total_vram_gib": "weights_gib + kv_cache_gib + activation_overhead_gib + safety_margin_gib",
+      "vram_fraction": "total_vram_gib / gpu_vram_gib",
+      "vram_headroom_gib": "gpu_vram_gib - total_vram_gib",
+      "loading_peak_host_ram_gib": "weights_gib * 1.02 + 0.5；当前加载器 AutoModelForCausalLM.from_pretrained(...).to(\"cuda\") 先在主机内存物化全部权重再拷贝到 GPU，故主机内存峰值至少接近一份完整权重"
+    },
+    "verdict_rules": [
+      "fits_vram = total_vram_gib <= gpu_vram_gib；fits_host_ram = loading_peak_host_ram_gib <= host_ram_gib。",
+      "fits_vram 与 fits_host_ram 同时为 false → HIGH_RISK_LIKELY_OOM_PENDING_REAL_VALIDATION。",
+      "仅 fits_host_ram 为 false → HIGH_RISK_HOST_RAM。",
+      "仅 fits_vram 为 false → INSUFFICIENT_VRAM。",
+      "fits_vram 为 true 且 vram_fraction > 0.90 → TIGHT_VRAM。",
+      "否则 → LIKELY_FITS（仍只是离线估算，requires_real_validation=true）。",
+      "真实加载校验：context_tokens + max_new_tokens > context_window 时 estimate_resources 抛出 ValueError。"
+    ],
+    "generation_coalescing_rules": [
+      "do_sample=false（推荐默认，贪心解码）：temperature/top_p/top_k 一律合并为 null 且不随请求发送；调用方传入也会被忽略，并在 coalescing_notes 中记录。",
+      "do_sample=true：temperature 必须为有限数值且 > 0；top_p 必须满足 0 < top_p <= 1；未传入时使用档案 recommended_generation 中的采样回退值（temperature=0.7、top_p=0.8、top_k=null）。",
+      "top_k：仅接受 null 或整数；null 或 <= 0 归一为 null（不启用 top-k 过滤）；贪心模式下恒为 null。",
+      "max_new_tokens = min(max_new_tokens_cap, 请求值或 max_new_tokens_default)；请求值必须为正整数，超过上限时截断并记录。",
+      "repetition_penalty=1.05：轻度重复惩罚（Qwen 官方非 thinking 推荐值），Mistral 官方无强制要求，统一采用 1.05 以降低贪心解码下的退化重复，真实验证时可按生成质量调整；no_repeat_ngram_size=0 表示禁用 n-gram 重复惩罚。",
+      "max_total_tokens = min(context_window, recommended_context_tokens + max_new_tokens)：为提示上下文预留 recommended_context_tokens，再加本次生成上限，但不超过模型上下文窗口。",
+      "Qwen3 thinking：默认关闭并通过 chat_template_kwargs {\"enable_thinking\": false} 传入；显式启用时传 {\"enable_thinking\": true}；不支持 thinking 的模型请求启用时抛出 ValueError。"
+    ],
+    "thinking_parsing_rules": [
+      "仅对 thinking_mode.supported 且 parse_output 为 true 的模型（当前为 qwen3）解析 <think>...</think> 块。",
+      "存在成对 <think>...</think> 时：thinking 为标签内文本（去除首尾空白），content 为闭合标签之后的内容（去除首尾空白），raw 保留完整原文。",
+      "只有 <think> 而无 </think> 时（生成被截断）：thinking 为开标签后的全部内容，content 为空，truncated_thinking=true。",
+      "不含 <think> 标签或无 thinking 能力的模型：content 等于原始文本，thinking 为空，has_thinking=false。",
+      "解析只做字符串切分，不执行、不解释任何输出内容。"
+    ],
+    "compatibility_status_rules": [
+      "真实验证前 compatible 恒为 false、pending_cloud_validation=true、schedulable=false。",
+      "资源判定为阻塞性（INSUFFICIENT_VRAM / HIGH_RISK_HOST_RAM / HIGH_RISK_LIKELY_OOM_PENDING_REAL_VALIDATION）或档案带 resource_risk 标记 → BLOCKED_RESOURCE_RISK（blocked=true）。",
+      "资源判定 TIGHT_VRAM → HIGH_RISK_PENDING_CLOUD_VALIDATION。",
+      "资源判定 LIKELY_FITS 且非高风险档案 → PENDING_CLOUD_VALIDATION。"
+    ]
+  },
+  "models": [
+    {
+      "model_id": "mlc-qwen25-coder-7b",
+      "model_key": "qwen25-coder-7b",
+      "display_name": "Qwen2.5-Coder-7B-Instruct",
+      "repository_id": "Qwen/Qwen2.5-Coder-7B-Instruct",
+      "license": "apache-2.0",
+      "family": "qwen2",
+      "architecture": "Qwen2ForCausalLM",
+      "model_type": "qwen2",
+      "parameter_count": 7615616512,
+      "vocab_size": 152064,
+      "context_window": 32768,
+      "recommended_context_tokens": 8192,
+      "supported_dtypes": [
+        "float16",
+        "bfloat16"
+      ],
+      "recommended_dtype": "float16",
+      "min_transformers_version": "4.37.0",
+      "requires_trust_remote_code": false,
+      "revision_policy": "resolve_at_registration",
+      "pinned_revision": null,
+      "known_baseline_revision": "c03e6d358207e414f1eca0bb1891e29f1db0e242",
+      "known_baseline_revision_note": "historical_fixed_baseline_only_not_currently_resolved: 该 revision 仅是既有报告中 Qwen/Qwen2.5-Coder-7B-Instruct FP16 固定基线使用的历史值，仅作历史对照，绝不代表当前解析结果；动态注册仍必须从仓库解析并固定真实 commit。",
+      "source_type": "repo_id",
+      "chat_template": {
+        "family": "qwen2",
+        "add_generation_prompt": true,
+        "default_kwargs": {}
+      },
+      "thinking_mode": {
+        "supported": false,
+        "default_enabled": false,
+        "disable_kwargs": {},
+        "parse_output": false,
+        "notes": "Qwen2 系列无内置 thinking 模式；模型输出原样作为 content，不做 thinking 块拆分。"
+      },
+      "stop_sequences": [
+        "<|im_end|>"
+      ],
+      "eos_token": "<|im_end|>",
+      "recommended_generation": {
+        "do_sample": false,
+        "temperature": 0.7,
+        "top_p": 0.8,
+        "top_k": null,
+        "repetition_penalty": 1.05,
+        "no_repeat_ngram_size": 0,
+        "max_new_tokens_default": 2048,
+        "max_new_tokens_cap": 4096
+      },
+      "kv_cache_geometry": {
+        "layers": 28,
+        "hidden_size": 3584,
+        "num_attention_heads": 28,
+        "num_key_value_heads": 4,
+        "head_dim": 128,
+        "dtype_bytes": 2
+      },
+      "resource_risk": null,
+      "status": "offline_adapted_pending_cloud_validation",
+      "compat_pending": true,
+      "real_validation_status": "not_run",
+      "schedulable": false,
+      "notes": "历史固定基线 Qwen/Qwen2.5-Coder-7B-Instruct（FP16，历史基线 revision 见 known_baseline_revision）曾在既有报告中验证通过；但那是固定基线路径，本目录的动态注册/解析路径仍需在 R9700 参考环境完成当前真实云端验证，real_validation_status=not_run。推荐 float16，KV 几何 28 层 / 4 个 KV 头 / 头维 128。",
+      "weights_gib_by_dtype": {
+        "float16": 14.185,
+        "bfloat16": 14.185,
+        "float32": 28.37
+      },
+      "resource_estimate": {
+        "estimator": "offline-static-v1",
+        "real_validation": false,
+        "requires_real_validation": true,
+        "dtype": "float16",
+        "dtype_bytes": 2,
+        "context_tokens": 8192,
+        "max_new_tokens": 2048,
+        "total_kv_tokens": 10240,
+        "parameters_billions": 7.615617,
+        "parameter_count": 7615616512.0,
+        "weights_gib": 14.185191,
+        "kv_cache_gib": 0.546875,
+        "activation_overhead_gib": 1.15,
+        "safety_margin_gib": 2.2302,
+        "total_vram_gib": 18.112266,
+        "vram_fraction": 0.568495,
+        "vram_headroom_gib": 13.747734,
+        "loading_peak_host_ram_gib": 14.968895,
+        "gpu_vram_gib": 31.86,
+        "host_ram_gib": 24.0,
+        "safety_ratio": 0.07,
+        "fits_vram": true,
+        "fits_host_ram": true,
+        "verdict": "LIKELY_FITS",
+        "reasons": [
+          "权重估算：7.62B 参数 × 2 字节 / 2^30 = 14.185 GiB（float16）。",
+          "KV cache 估算：2 × 28 层 × 4 个 KV 头 × 128 头维 × 2 字节 × 10240 tokens（context 8192 + 生成 2048）/ 2^30 = 0.547 GiB。",
+          "激活/注意力工作区估算：max(0.75, 0.03 × 权重) + 10240/1024 × 0.04 = 1.150 GiB。",
+          "安全余量：7% × 31.86 GiB = 2.230 GiB。",
+          "显存合计：18.112 GiB / 31.86 GiB = 56.8%，余量 13.748 GiB。",
+          "主机内存加载峰值：14.185 × 1.02 + 0.5 = 14.969 GiB（上限 24 GiB）；当前加载器 from_pretrained(...).to('cuda') 会先在主机内存物化全部权重。",
+          "判定 LIKELY_FITS：静态估算预计可容纳，但仍需真实云端加载与推理验证。",
+          "requires_real_validation=true：以上均为离线静态估算，未在真实 GPU 上加载或推理。"
+        ]
+      }
+    },
+    {
+      "model_id": "mlc-qwen3-8b",
+      "model_key": "qwen3-8b",
+      "display_name": "Qwen3-8B",
+      "repository_id": "Qwen/Qwen3-8B",
+      "license": "apache-2.0",
+      "family": "qwen3",
+      "architecture": "Qwen3ForCausalLM",
+      "model_type": "qwen3",
+      "parameter_count": 8190735360,
+      "vocab_size": 151936,
+      "context_window": 40960,
+      "recommended_context_tokens": 8192,
+      "supported_dtypes": [
+        "bfloat16",
+        "float16"
+      ],
+      "recommended_dtype": "bfloat16",
+      "min_transformers_version": "4.51.0",
+      "requires_trust_remote_code": false,
+      "revision_policy": "resolve_at_registration",
+      "pinned_revision": null,
+      "known_baseline_revision": null,
+      "known_baseline_revision_note": null,
+      "source_type": "repo_id",
+      "chat_template": {
+        "family": "qwen3",
+        "add_generation_prompt": true,
+        "default_kwargs": {
+          "enable_thinking": false
+        }
+      },
+      "thinking_mode": {
+        "supported": true,
+        "default_enabled": false,
+        "disable_kwargs": {
+          "enable_thinking": false
+        },
+        "parse_output": true,
+        "notes": "Qwen3 支持 thinking 块，但默认必须关闭：调用 apply_chat_template 时必须传入 chat_template_kwargs {\"enable_thinking\": false}，以控制测试生成的 token 预算；若显式启用 thinking，必须解析 <think>...</think> 块并同时保留原始输出 raw 与最终 content。"
+      },
+      "stop_sequences": [
+        "<|im_end|>"
+      ],
+      "eos_token": "<|im_end|>",
+      "recommended_generation": {
+        "do_sample": false,
+        "temperature": 0.7,
+        "top_p": 0.8,
+        "top_k": null,
+        "repetition_penalty": 1.05,
+        "no_repeat_ngram_size": 0,
+        "max_new_tokens_default": 2048,
+        "max_new_tokens_cap": 4096
+      },
+      "kv_cache_geometry": {
+        "layers": 36,
+        "hidden_size": 4096,
+        "num_attention_heads": 32,
+        "num_key_value_heads": 8,
+        "head_dim": 128,
+        "dtype_bytes": 2
+      },
+      "resource_risk": null,
+      "status": "offline_adapted_pending_cloud_validation",
+      "compat_pending": true,
+      "real_validation_status": "not_run",
+      "schedulable": false,
+      "notes": "Qwen3-8B 推荐 bfloat16（BF16 权重约 15.26 GiB）；thinking 模式必须默认关闭，通过 chat_template_kwargs 传入 {\"enable_thinking\": false}，否则测试生成的 token 预算不可控；若显式启用 thinking，需解析 <think>...</think> 块并保留原始输出与 content。需要 Transformers >= 4.51.0（参考环境 4.51.3）。尚未真实云端验证。",
+      "weights_gib_by_dtype": {
+        "float16": 15.256,
+        "bfloat16": 15.256,
+        "float32": 30.513
+      },
+      "resource_estimate": {
+        "estimator": "offline-static-v1",
+        "real_validation": false,
+        "requires_real_validation": true,
+        "dtype": "bfloat16",
+        "dtype_bytes": 2,
+        "context_tokens": 8192,
+        "max_new_tokens": 2048,
+        "total_kv_tokens": 10240,
+        "parameters_billions": 8.190735,
+        "parameter_count": 8190735360.0,
+        "weights_gib": 15.256433,
+        "kv_cache_gib": 1.40625,
+        "activation_overhead_gib": 1.15,
+        "safety_margin_gib": 2.2302,
+        "total_vram_gib": 20.042883,
+        "vram_fraction": 0.629092,
+        "vram_headroom_gib": 11.817117,
+        "loading_peak_host_ram_gib": 16.061562,
+        "gpu_vram_gib": 31.86,
+        "host_ram_gib": 24.0,
+        "safety_ratio": 0.07,
+        "fits_vram": true,
+        "fits_host_ram": true,
+        "verdict": "LIKELY_FITS",
+        "reasons": [
+          "权重估算：8.19B 参数 × 2 字节 / 2^30 = 15.256 GiB（bfloat16）。",
+          "KV cache 估算：2 × 36 层 × 8 个 KV 头 × 128 头维 × 2 字节 × 10240 tokens（context 8192 + 生成 2048）/ 2^30 = 1.406 GiB。",
+          "激活/注意力工作区估算：max(0.75, 0.03 × 权重) + 10240/1024 × 0.04 = 1.150 GiB。",
+          "安全余量：7% × 31.86 GiB = 2.230 GiB。",
+          "显存合计：20.043 GiB / 31.86 GiB = 62.9%，余量 11.817 GiB。",
+          "主机内存加载峰值：15.256 × 1.02 + 0.5 = 16.062 GiB（上限 24 GiB）；当前加载器 from_pretrained(...).to('cuda') 会先在主机内存物化全部权重。",
+          "判定 LIKELY_FITS：静态估算预计可容纳，但仍需真实云端加载与推理验证。",
+          "requires_real_validation=true：以上均为离线静态估算，未在真实 GPU 上加载或推理。"
+        ]
+      }
+    },
+    {
+      "model_id": "mlc-mistral-7b-v03",
+      "model_key": "mistral-7b-v03",
+      "display_name": "Mistral-7B-Instruct-v0.3",
+      "repository_id": "mistralai/Mistral-7B-Instruct-v0.3",
+      "license": "apache-2.0",
+      "family": "mistral",
+      "architecture": "MistralForCausalLM",
+      "model_type": "mistral",
+      "parameter_count": 7248023552,
+      "vocab_size": 32768,
+      "context_window": 32768,
+      "recommended_context_tokens": 8192,
+      "supported_dtypes": [
+        "bfloat16",
+        "float16"
+      ],
+      "recommended_dtype": "bfloat16",
+      "min_transformers_version": "4.37.0",
+      "requires_trust_remote_code": false,
+      "revision_policy": "resolve_at_registration",
+      "pinned_revision": null,
+      "known_baseline_revision": null,
+      "known_baseline_revision_note": null,
+      "source_type": "repo_id",
+      "chat_template": {
+        "family": "mistral",
+        "add_generation_prompt": true,
+        "default_kwargs": {}
+      },
+      "thinking_mode": {
+        "supported": false,
+        "default_enabled": false,
+        "disable_kwargs": {},
+        "parse_output": false,
+        "notes": "Mistral-7B-Instruct-v0.3 不支持 thinking 模式；模型输出原样作为 content。"
+      },
+      "stop_sequences": [
+        "</s>"
+      ],
+      "eos_token": "</s>",
+      "recommended_generation": {
+        "do_sample": false,
+        "temperature": 0.7,
+        "top_p": 0.8,
+        "top_k": null,
+        "repetition_penalty": 1.05,
+        "no_repeat_ngram_size": 0,
+        "max_new_tokens_default": 2048,
+        "max_new_tokens_cap": 4096
+      },
+      "kv_cache_geometry": {
+        "layers": 32,
+        "hidden_size": 4096,
+        "num_attention_heads": 32,
+        "num_key_value_heads": 8,
+        "head_dim": 128,
+        "dtype_bytes": 2
+      },
+      "resource_risk": null,
+      "status": "offline_adapted_pending_cloud_validation",
+      "compat_pending": true,
+      "real_validation_status": "not_run",
+      "schedulable": false,
+      "notes": "Mistral-7B-Instruct-v0.3 使用 v3 tokenizer（词表 32768），对话模板为 [INST] ... [/INST] （chat_template family=mistral），推荐 bfloat16；停止符/EOS 为 </s>；不支持 thinking 模式。KV 几何 32 层 / 8 个 KV 头 / 头维 128，上下文窗口 32768。尚未真实云端验证。",
+      "weights_gib_by_dtype": {
+        "float16": 13.5,
+        "bfloat16": 13.5,
+        "float32": 27.001
+      },
+      "resource_estimate": {
+        "estimator": "offline-static-v1",
+        "real_validation": false,
+        "requires_real_validation": true,
+        "dtype": "bfloat16",
+        "dtype_bytes": 2,
+        "context_tokens": 8192,
+        "max_new_tokens": 2048,
+        "total_kv_tokens": 10240,
+        "parameters_billions": 7.248024,
+        "parameter_count": 7248023552.0,
+        "weights_gib": 13.500496,
+        "kv_cache_gib": 1.25,
+        "activation_overhead_gib": 1.15,
+        "safety_margin_gib": 2.2302,
+        "total_vram_gib": 18.130696,
+        "vram_fraction": 0.569074,
+        "vram_headroom_gib": 13.729304,
+        "loading_peak_host_ram_gib": 14.270506,
+        "gpu_vram_gib": 31.86,
+        "host_ram_gib": 24.0,
+        "safety_ratio": 0.07,
+        "fits_vram": true,
+        "fits_host_ram": true,
+        "verdict": "LIKELY_FITS",
+        "reasons": [
+          "权重估算：7.25B 参数 × 2 字节 / 2^30 = 13.500 GiB（bfloat16）。",
+          "KV cache 估算：2 × 32 层 × 8 个 KV 头 × 128 头维 × 2 字节 × 10240 tokens（context 8192 + 生成 2048）/ 2^30 = 1.250 GiB。",
+          "激活/注意力工作区估算：max(0.75, 0.03 × 权重) + 10240/1024 × 0.04 = 1.150 GiB。",
+          "安全余量：7% × 31.86 GiB = 2.230 GiB。",
+          "显存合计：18.131 GiB / 31.86 GiB = 56.9%，余量 13.729 GiB。",
+          "主机内存加载峰值：13.500 × 1.02 + 0.5 = 14.271 GiB（上限 24 GiB）；当前加载器 from_pretrained(...).to('cuda') 会先在主机内存物化全部权重。",
+          "判定 LIKELY_FITS：静态估算预计可容纳，但仍需真实云端加载与推理验证。",
+          "requires_real_validation=true：以上均为离线静态估算，未在真实 GPU 上加载或推理。"
+        ]
+      }
+    },
+    {
+      "model_id": "mlc-qwen25-coder-14b",
+      "model_key": "qwen25-coder-14b",
+      "display_name": "Qwen2.5-Coder-14B-Instruct",
+      "repository_id": "Qwen/Qwen2.5-Coder-14B-Instruct",
+      "license": "apache-2.0",
+      "family": "qwen2",
+      "architecture": "Qwen2ForCausalLM",
+      "model_type": "qwen2",
+      "parameter_count": 14770033664,
+      "vocab_size": 152064,
+      "context_window": 32768,
+      "recommended_context_tokens": 4096,
+      "supported_dtypes": [
+        "float16",
+        "bfloat16"
+      ],
+      "recommended_dtype": "float16",
+      "min_transformers_version": "4.37.0",
+      "requires_trust_remote_code": false,
+      "revision_policy": "resolve_at_registration",
+      "pinned_revision": null,
+      "known_baseline_revision": null,
+      "known_baseline_revision_note": null,
+      "source_type": "repo_id",
+      "chat_template": {
+        "family": "qwen2",
+        "add_generation_prompt": true,
+        "default_kwargs": {}
+      },
+      "thinking_mode": {
+        "supported": false,
+        "default_enabled": false,
+        "disable_kwargs": {},
+        "parse_output": false,
+        "notes": "Qwen2 系列无内置 thinking 模式；模型输出原样作为 content，不做 thinking 块拆分。"
+      },
+      "stop_sequences": [
+        "<|im_end|>"
+      ],
+      "eos_token": "<|im_end|>",
+      "recommended_generation": {
+        "do_sample": false,
+        "temperature": 0.7,
+        "top_p": 0.8,
+        "top_k": null,
+        "repetition_penalty": 1.05,
+        "no_repeat_ngram_size": 0,
+        "max_new_tokens_default": 2048,
+        "max_new_tokens_cap": 4096
+      },
+      "kv_cache_geometry": {
+        "layers": 48,
+        "hidden_size": 5120,
+        "num_attention_heads": 40,
+        "num_key_value_heads": 8,
+        "head_dim": 128,
+        "dtype_bytes": 2
+      },
+      "resource_risk": "HIGH_RISK_LIKELY_OOM_PENDING_REAL_VALIDATION",
+      "status": "offline_adapted_pending_cloud_validation",
+      "compat_pending": true,
+      "real_validation_status": "not_run",
+      "schedulable": false,
+      "notes": "高风险：Qwen2.5-Coder-14B-Instruct 约 14.8B 参数，FP16/BF16 权重约 27.5 GiB，占 R9700 31.86 GiB 显存的绝大部分，仅余约 4.3 GiB 留给 KV cache、激活值与分配器开销（默认 4096 上下文 + 2048 生成即估算约 31.93 GiB，已超出安全范围）；更关键的是当前加载器 AutoModelForCausalLM.from_pretrained(...).to(\"cuda\") 会先在主机 CPU 内存物化全部权重，约 27.5 GiB 主机内存超过约 24 GiB 容器上限（加载峰值估算约 28.56 GiB）。结论：HIGH_RISK_LIKELY_OOM_PENDING_REAL_VALIDATION，不具备安全容纳条件，真实验证前不得调度。不得静默替换为量化变体；未来可评估 AWQ/GPTQ 量化候选，但当前加载器不支持量化权重，此处仅作备注、不提供该变体。",
+      "weights_gib_by_dtype": {
+        "float16": 27.511,
+        "bfloat16": 27.511,
+        "float32": 55.023
+      },
+      "resource_estimate": {
+        "estimator": "offline-static-v1",
+        "real_validation": false,
+        "requires_real_validation": true,
+        "dtype": "float16",
+        "dtype_bytes": 2,
+        "context_tokens": 4096,
+        "max_new_tokens": 2048,
+        "total_kv_tokens": 6144,
+        "parameters_billions": 14.770034,
+        "parameter_count": 14770033664.0,
+        "weights_gib": 27.511332,
+        "kv_cache_gib": 1.125,
+        "activation_overhead_gib": 1.06534,
+        "safety_margin_gib": 2.2302,
+        "total_vram_gib": 31.931872,
+        "vram_fraction": 1.002256,
+        "vram_headroom_gib": -0.071872,
+        "loading_peak_host_ram_gib": 28.561558,
+        "gpu_vram_gib": 31.86,
+        "host_ram_gib": 24.0,
+        "safety_ratio": 0.07,
+        "fits_vram": false,
+        "fits_host_ram": false,
+        "verdict": "HIGH_RISK_LIKELY_OOM_PENDING_REAL_VALIDATION",
+        "reasons": [
+          "权重估算：14.77B 参数 × 2 字节 / 2^30 = 27.511 GiB（float16）。",
+          "KV cache 估算：2 × 48 层 × 8 个 KV 头 × 128 头维 × 2 字节 × 6144 tokens（context 4096 + 生成 2048）/ 2^30 = 1.125 GiB。",
+          "激活/注意力工作区估算：max(0.75, 0.03 × 权重) + 6144/1024 × 0.04 = 1.065 GiB。",
+          "安全余量：7% × 31.86 GiB = 2.230 GiB。",
+          "显存合计：31.932 GiB / 31.86 GiB = 100.2%，余量 -0.072 GiB。",
+          "主机内存加载峰值：27.511 × 1.02 + 0.5 = 28.562 GiB（上限 24 GiB）；当前加载器 from_pretrained(...).to('cuda') 会先在主机内存物化全部权重。",
+          "判定 HIGH_RISK_LIKELY_OOM_PENDING_REAL_VALIDATION：显存与主机内存估算同时超出安全范围，加载或推理极可能 OOM，真实验证前不得调度。",
+          "requires_real_validation=true：以上均为离线静态估算，未在真实 GPU 上加载或推理。"
+        ]
+      }
+    }
+  ]
+}

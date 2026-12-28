@@ -1,0 +1,7 @@
+# Preserve the exact release bytes on add, checkout and archive.
+# Sources with mixed line endings also feed workspace.pyz and engine.zip.
+* -text
+*.zip binary
+*.pyz binary
+*.png binary
+*.woff2 binary

@@ -1,0 +1,4 @@
+# Runtime dependencies for aup_auto
+requests>=2.31,<3
+websocket-client>=1.8,<2
+tomli>=2.0; python_version < "3.11"

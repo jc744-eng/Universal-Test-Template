@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>离线预算模拟 · Universal Test</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6fc;color:#172a49;font:15px/1.6 system-ui}
+main{max-width:1100px;margin:5vh auto;padding:18px}section{background:white;border:1px solid #dae3f2;border-radius:16px;padding:24px;margin:20px 0;overflow:auto}
+header,form{display:flex;gap:16px;align-items:center;flex-wrap:wrap}h1{margin:0 auto 0 0;font-size:25px}
+b{background:#fff1cd;color:#704700;border-radius:8px;padding:6px 12px}strong{font-size:28px;color:#3649cc;display:block}
+p,small{color:#566885}button,select,input{padding:10px 14px;border:1px solid #ccd7ed;background:white;color:#19345a;border-radius:8px;font:inherit;max-width:100%}
+button{cursor:pointer}button[type=submit]{background:#404de6;color:white}button:disabled{opacity:.45}
+table{width:100%;border-collapse:collapse;font-size:14px;white-space:nowrap}td,th{padding:12px;text-align:left;border-bottom:1px solid #e3ebfa}th{background:#f5f8fe}
+output{display:block;padding-top:14px;color:#3447bf}label{display:grid;gap:6px;max-width:100%}form{align-items:end}
+</style>
+<main>
+<header><h1>资源生命周期</h1><b>离线模拟 · 不申请真实资源</b></header>
+<p>仅使用合成账号和模拟报价。预占不会产生实际费用，模拟流水不可用于正式科研统计。</p>
+<section>
+<small id="scope"></small><strong id="balance">正在读取模拟账本</strong>
+<form><label>操作编号<input id="op" required maxlength="64" pattern="[A-Za-z0-9][A-Za-z0-9_.\-]*"></label>
+<label>服务端报价<select id="quote"></select></label>
+<button type="submit" disabled>模拟预占</button><button id="refresh" type="button">刷新流水</button></form>
+<output role="status"></output></section>
+<section><header><h1>模拟流水</h1><button id="save" disabled>导出模拟记录</button><button id="csv" disabled>导出快照 CSV</button></header>
+<p>同一操作重试请保留原编号和报价。状态不明时先刷新，勿更换编号重提。</p>
+<table><thead><tr><th>序号</th><th>操作</th><th>报价版本</th><th>操作前</th><th>预占</th><th>释放</th><th>结算</th><th>操作后</th><th>状态及原因</th></tr></thead><tbody></tbody></table></section>
+<section><header><h1>模拟资源</h1></header>
+<p>预占后可手动推进排队与启动。模拟实验只演示状态流转。停止或取消后仍保留预占，等待结算。</p>
+<div id="tasks"></div></section>
+<style>
+.job{border-top:1px solid #dbe5f2;padding:14px 0;overflow-wrap:anywhere}
+.job button{margin:6px 8px 0 0}.job h3{margin:0 0 6px}.job p{margin:4px 0}
+</style>
+</main>
+<script>
+const el=s=>document.querySelector(s)
+const send=async body=>{
+ const r=await fetch('/intent',{method:'POST',headers:{'Content-Type':'application/json','X-Lab':'__SESSION__'},body:JSON.stringify(body),cache:'no-store',redirect:'error'})
+ if(!r.ok) throw Error()
+ return r.json()
+}
+const labels={final_bill:'模拟结清',accepted:'已预占',insufficient:'额度不足',expired:'已过期',quote_changed:'报价变更',never_dispatched:'未提交，已释放'}
+const states={settled:'模拟已结清',queued:'排队中',creating:'提交待核对',running:'运行中',cancelled:'已取消',stopping:'停机待核对',stopped:'已停止',release_failed:'释放失败',not_run:'未运行',succeeded:'模拟成功',failed:'模拟失败',reserved:'已预占',unknown:'费用未知',unsettled:'未结清',stopped_unsettled:'已停未结清'}
+function renderTasks(){
+ const root=el('#tasks')
+ const operations=new Map(report.events.map(e=>[e.op,e]))
+ const tasks=new Map(report.history.map(t=>[t.operation,t]))
+ for(const [op,e] of operations){
+  if(!['held','settled'].includes(e.status)) continue
+  const t=tasks.get(op), row=document.createElement('div')
+  row.className='job'
+  root.append(row)
+  function add(tag,text){
+   const child=document.createElement(tag)
+   child.textContent=text
+   row.append(child)
+   return child
+  }
+  function action(label,action){
+   const body={action,scope:report.scope,operation:op,intent:e.intent}
+   add('button',label).onclick=()=>refresh(body)
+  }
+  add('h3',op+' · '+(t?states[t.resource]:'尚未派单'))
+  if(!t){
+   if(report.dispatchable.includes(e.intent))action('加入模拟队列','dispatch')
+   else add('small','当前目录不支持此报价')
+   continue
+  }
+  add('p','实验 · '+states[t.experiment]+'　费用 · '+states[t.billing]+'　来源 · '+(t.origin==='lab'?'平台模拟创建':'用户已有实例'))
+  if(t.instance)add('p','模拟实例 '+t.instance)
+  if(t.actual)add('p','实际模拟规格 · '+t.actual.gpu+' × '+t.actual.cards+' · '+t.actual.vcpu+' vCPU · 每卡 '+t.actual.per_card_mib+' MiB')
+  if(t.release_receipt)add('p','模拟释放回执 · '+t.release_receipt.slice(0,16)+(t.invoice?'…':'… · 尚无结清凭证'))
+  if(t.snapshot){
+   const a=t.snapshot,c=t.call
+   add('p','模型版本摘要 · '+a.revision.slice(0,12)+'…　精度 '+a.precision+'　量化 '+a.quantization)
+   add('p','温度　配置 '+a.configured.temperature+'　发送 '+(c?.sent?.temperature??'未知')+'　服务端确认 '+(c?.confirmed?.temperature??'未知'))
+  }
+  if(t.invoice){
+   add('p','模拟结算 '+e.settled+' '+report.unit+' · 已解除预占 '+e.released+' · 结清事件 '+t.invoice[1].event.slice(0,16)+'…')
+   continue
+  }
+  if(t.alert==='bill_conflict')add('p','账单冲突，保留预占，待人工核对。')
+  else if(t.snapshot&&t.origin==='lab'&&['stopped','cancelled'].includes(t.resource)){
+   if(t.alert==='bill_incomplete')add('p','明细或结清证据不完整，保留预占。')
+   action('核对模拟账单','reconcile')
+  }
+  if(t.resource==='queued'){
+   action('模拟启动','start')
+   action('取消排队','cancel')
+  }
+  if(t.resource==='running'&&t.experiment==='not_run')action('模拟实验','experiment')
+  if(t.origin==='lab'&&['running','release_failed'].includes(t.resource))action('停止模拟实例','stop')
+  if(['creating','stopping'].includes(t.resource))add('p','请查回原操作。状态不明时禁止重提，费用可能继续产生。')
+  if(t.resource==='release_failed')add('p','释放未确认，可能继续计费。')
+  action('查回原操作','recover')
+ }
+ if(!root.children.length)root.textContent='暂无预占操作'
+}
+let report,files
+async function refresh(intent){
+ const buttons=document.querySelectorAll('button')
+ buttons.forEach(b=>b.disabled=true)
+ report=null
+ files=null
+ el('output').textContent=''
+ el('tbody').replaceChildren()
+ el('#tasks').replaceChildren()
+ el('#balance').textContent='正在核对'
+ try{
+  const result=intent?await send(intent):null
+  files=await send({action:'report_files'})
+  report=JSON.parse(files.report_json)
+  const previous=el('#quote').value
+  el('#quote').replaceChildren(...report.current_quotes.map(q=>new Option(q.key+' · '+q.upper+' '+report.unit,q.intent)))
+  if(report.current_quotes.some(q=>q.intent===previous)) el('#quote').value=previous
+  el('#balance').textContent='可用 '+report.available+' / '+report.limit+' '+report.unit
+  el('#scope').textContent='模拟预算 '+report.budget+' · 归属 '+report.owner.slice(0,12)
+  for(const e of report.events){
+   const tr=el('tbody').insertRow()
+   for(const value of [e.seq,e.op,e.version,e.prior,e.held,e.released,e.settled,e.remaining,labels[e.reason]])tr.insertCell().textContent=value
+  }
+  renderTasks()
+  if(result)el('output').textContent=result.task?states[result.task.resource]:labels[result.event.reason]
+  buttons.forEach(b=>b.disabled=false)
+  el('#csv').disabled=!report.snapshots.length
+  const runs=report.snapshots.filter(r=>r.call_id)
+  const varied=k=>new Set(runs.map(r=>JSON.stringify(r[k]))).size>1
+  const hardwareChanged=['actual','hardware'].some(varied)
+  const known=new Map()
+  let confirmedChanged=false
+  for(const run of runs){
+   for(const [key,value] of Object.entries(run.confirmed??{})){
+    if(value==null)continue
+    if(known.has(key)&&known.get(key)!==value)confirmedChanged=true
+    known.set(key,value)
+   }
+  }
+  const incomplete=runs.some(r=>Object.keys(r.sent??{}).some(k=>r.confirmed?.[k]==null))
+  if(hardwareChanged){
+   const note=document.createElement('p')
+   const mixed=confirmedChanged||['sent','revision','framework','precision','quantization'].some(varied)
+   if(mixed)note.textContent='硬件与推理条件同时变化，存在混合因素，不能单独归因。'
+   if(incomplete)note.textContent+='服务端确认信息不完整，无法判断全部参数是否一致。'
+   if(note.textContent)el('#tasks').prepend(note)
+  }
+  el('button[type=submit]').disabled=!report.current_quotes.length
+ }catch{
+  el('#balance').textContent='未取得当前余额'
+  el('output').textContent='请求被拒绝或状态未知。请先刷新流水。'
+  el('#refresh').disabled=false
+ }
+}
+el('form').onsubmit=e=>{
+ e.preventDefault()
+ if(!report)return
+ const intent=el('#quote').value
+ refresh({action:'reserve',operation:el('#op').value,quote:report.current_quotes.find(q=>q.intent===intent).key,intent})
+}
+el('#refresh').onclick=()=>refresh()
+el('#csv').onclick=()=>{
+ if(!report?.snapshots.length)return
+ const a=document.createElement('a')
+ a.download='offline-simulation-snapshots.csv'
+ a.href=URL.createObjectURL(new Blob(['\ufeff',files.snapshots_csv],{type:'text/csv;charset=utf-8'}))
+ a.click()
+ setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+}
+el('#save').onclick=()=>{
+ const a=document.createElement('a')
+ a.download='offline-simulation.json'
+ a.href=URL.createObjectURL(new Blob([files.report_json],{type:'application/json'}))
+ a.click()
+ setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+}
+refresh()
+</script></html>

@@ -1,0 +1,47 @@
+# Python & OS
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.coverage
+.coverage.*
+htmlcov/
+.venv/
+.ipynb_checkpoints/
+.ruff_cache/
+.cache/
+venv/
+.DS_Store
+Thumbs.db
+
+# Node / Frontend build caches
+node_modules/
+npm-debug.log*
+
+# Local runtime state, secrets, and experiment outputs (NEVER commit)
+.env
+.env.*
+local-only/
+*.sqlite3
+*.sqlite3-journal
+*.sqlite3-wal
+*.sqlite3-shm
+*.log
+aup-browser-profiles/
+*.har
+data/
+_work/
+evidence/
+project_test_runs/
+runs/
+jobs/
+*.key
+*.pem
+release/
+*.ipynb_checkpoints/
+*.local
+*.env
+*.sqlite
+*.db
+*.zip.sha256

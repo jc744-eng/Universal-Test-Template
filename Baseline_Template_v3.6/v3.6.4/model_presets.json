@@ -1,0 +1,5 @@
+{
+  "schema": "utt-model-presets/1",
+  "note": "默认无档案。用户可在网站添加档案，或用 UTT_MODEL_PRESETS 指定私有配置文件。不得写入密钥。",
+  "presets": []
+}

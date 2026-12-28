@@ -1,0 +1,3 @@
+# Optional local variables. No credentials needed for the offline demo.
+UTT_AUP_MODE=disabled
+UTT_PORT=8020

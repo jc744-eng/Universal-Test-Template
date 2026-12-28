@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>三项实践使用说明书 · 通用测试模板 4.0</title>
+  <meta name="description" content="在本机工作台配置模型、生成测试、核验代码、改进用例和比较各组结果。">
+  <link rel="stylesheet" href="./guide.css">
+  <script defer src="./guide.js"></script>
+</head>
+<body>
+<a class="skip" href="#content">跳到正文</a>
+<div class="layout">
+  <nav aria-label="说明书目录">
+    <header>
+      <a class="brand" href="#start">
+        <svg aria-hidden="true" viewBox="0 0 36 36" width="36" height="36">
+          <rect width="36" height="36" rx="11" fill="#5055dc"/>
+          <path d="M9 10v10a9 9 0 0018 0v-2" stroke="white" fill="none" stroke-width="3.5" stroke-linecap="round"/>
+          <path d="M15 15l4 4 9-10" fill="none" stroke="#75f5e3" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span>通用测试模板<small>使用说明　/　4.0</small></span>
+      </a>
+      <button type="button" id="print" hidden>打印说明书</button>
+    </header>
+    <ol>
+      <li><a href="#start" aria-current="location"><span>01</span>使用路线</a></li>
+      <li><a href="#install" ><span>02</span>安装与空间</a></li>
+      <li><a href="#models" ><span>03</span>配置模型</a></li>
+      <li><a href="#budget" ><span>04</span>预算与参数</a></li>
+      <li><a href="#cloud" ><span>05</span>AUP 云端</a></li>
+      <li><a href="#p1" ><span>06</span>实践 1 · 基线</a></li>
+      <li><a href="#review" ><span>07</span>核验与执行</a></li>
+      <li><a href="#p2" ><span>08</span>实践 2 · 改进测试</a></li>
+      <li><a href="#p3" ><span>09</span>实践 3 · 对照</a></li>
+      <li><a href="#languages" ><span>10</span>跨语言项目</a></li>
+      <li><a href="#share" ><span>11</span>对比与导出</a></li>
+      <li><a href="#help" ><span>12</span>排错与恢复</a></li>
+      <li><a href="#notebook" ><span>13</span>Notebook 与内核</a></li>
+    </ol>
+  </nav>
+  <main id="content">
+    <section id="start" class="chapter intro" aria-labelledby="title-0">
+      <div class="eyebrow"><span>通用测试模板　/　4.0</span><span>01　使用路线</span></div>
+      <h1 id="title-0">三项实践使用说明书</h1>
+      <p class="subtitle">从选定一个被测项目，到得到一组能解释、可复查的测试结果。</p>
+      <div class="body">
+        <p>第一次使用，建议从随包的 Python 小项目开始。先检查安装和模型配置，再提交一份可审查的草稿。熟悉流程后，用同样的方法接入自己的项目。</p>
+        <figure class=""><img src="./images/paths.png" alt="首页的三个入口。先建立基线，再从同一条基线分别做测试改进和参数对照。"><figcaption>首页的三个入口。先建立基线，再从同一条基线分别做测试改进和参数对照。</figcaption></figure>
+        <h3>每项实践回答什么问题</h3>
+        <div class="table-box"><table><thead><tr><th>实践</th><th>开始前准备</th><th>结束时检查</th></tr></thead><tbody><tr><th scope="row"><a href="#p1">1　基线测试</a></th><td>一份源码、明确的测试范围和一个模型</td><td>生成了哪些测试？它们能运行吗？哪些行为还没有覆盖？</td></tr><tr><th scope="row"><a href="#p2">2　改进测试</a></th><td>一次已执行实验的失败信息或覆盖、变异缺口</td><td>改了哪些断言或场景？原有失败是否消失？有没有新增失败？</td></tr><tr><th scope="row"><a href="#p3">3　参数对照</a></th><td>可复用的原始基线与计划改变的参数</td><td>除计划中的变量外，还有哪些差异？多次采样是否得到相近结果？</td></tr></tbody></table></div>
+        <aside class="safe"><strong>第一次可以停在预检</strong><p>项目扫描、提示词预览和常规配置预检不会请求模型。测试连接、生成草稿和正式提交可能产生费用。只有已获授权的源码才可发送给所选服务。</p></aside>
+        <h3>看一眼操作顺序</h3>
+        <p class="route">创建空间　→　连接模型　→　选项目与范围　→　预检　→　生成与核验　→　执行　→　改进测试或比较参数　→　导出</p>
+        <p class="detail">本说明以 4.0 本机网站为准。界面示例取自独立的开源项目验证，截图中的模型与数值仅用来说明操作。</p>
+      </div>
+      <footer>
+        <a href="#start">三项实践使用说明书</a>
+        <a class="site-link" href="../#/overview" hidden>打开工作台相应页面 <span aria-hidden="true">→</span></a>
+        <span>01　/　13</span>
+      </footer>
+    </section>
+    <section id="install" class="chapter " aria-labelledby="title-1">
+      <div class="eyebrow"><span>通用测试模板　/　4.0</span><span>02　安装与空间</span></div>
+      <h2 id="title-1">先启动网站，再建实验空间</h2>
+      <p class="subtitle">全部解压到可写的短路径。启动后保留控制台。测试项目所需的工具链和依赖请另行准备。</p>
+      <div class="body">
+        <h3>Windows 按下载的版本启动</h3>
+        <ul><li><b>便携版（x64）</b>　进入 <code>UTT-4.0</code>，双击 <b>启动工作台.cmd</b>。已带 Python 和工作台依赖，自动选择空闲端口。按窗口地址访问。示例与内核在 <code>program/app</code> 下。</li>
+        <li><b>源码版</b>　先装 64 位 Python 3.11 或更高版本。首次双击 <b>安装依赖.cmd</b>，从 PyPI 安装到包内 <code>.venv</code> 并自检。完成后双击 <b>启动工作台.cmd</b>。</li></ul>
+        <h3>macOS 和 Linux 的命令行入口</h3>
+        <p>在解压目录打开终端。系统还需提供 Python 的 venv 组件。以下命令使用 Unix 路径，其他系统的安装情况须以本机自检为准。</p>
+        <pre><code>python3 -I -B setup_workbench.py
+        .venv/bin/python -I -B start.py --check
+        .venv/bin/python -I -B start.py</code></pre>
+        <p>源码版默认地址为 <code>http://127.0.0.1:8040/</code>。若端口忙，按提示给命令加 <code>--port</code> 和建议端口号，再打开新地址。换端口、主机名或浏览器后，原浏览器档案可能不可见。</p>
+        <h3>空间只填名称，项目在实践 1 里选</h3>
+        <div class="pair"><figure class=""><img src="./images/workspace.png" alt="新建实验空间，填写的名称也用作本机文件夹名。"><figcaption>在本机的 local-only/runs 下按空间名称查找文件夹。</figcaption></figure><p>首页点「创建实验空间」，或在侧栏左下角点「＋ 新建空间」。新空间的文件夹与空间同名。第一次提交时绑定项目，扫描和预检不会绑定。<br><br>换项目请先新建或切换空间。同一项目再测一轮，点实践 1 右上角「＋ 新建实验」。</p></div>
+        <aside class="note"><strong>升级和关闭</strong><p>先停止并核实云端资源，再按 Ctrl+C 退出。升级前备份原包的 local-only 目录，保留原安装。不要把带有个人数据的运行目录直接发布。</p></aside>
+      </div>
+      <footer>
+        <a href="#start">三项实践使用说明书</a>
+        <a class="site-link" href="../#/overview" hidden>打开工作台相应页面 <span aria-hidden="true">→</span></a>
+        <span>02　/　13</span>
+      </footer>
+    </section>
+    <section id="models" class="chapter " aria-labelledby="title-2">
+      <div class="eyebrow"><span>通用测试模板　/　4.0</span><span>03　配置模型</span></div>
+      <h2 id="title-2">本地模型和外部 API</h2>
+      <p class="subtitle">选择模型来源，点击右上角「新建模型」。服务地址、协议和模型 ID 必须对应同一个部署。</p>
+      <div class="body">
+        <figure class=""><img src="./images/profiles.png" alt="保存后的模型卡片。测试连接会发送小请求，进入实践 1 会选中这份档案。"><figcaption>保存后的模型卡片。测试连接会发送小请求，进入实践 1 会选中这份档案。</figcaption></figure>
+        <div class="table-box"><table><thead><tr><th>字段</th><th>填写方法</th></tr></thead><tbody><tr><th scope="row">档案名称</th><td>用自己能识别的名称。服务商不会收到这个显示名作为模型 ID。</td></tr><tr><th scope="row">本地模型</th><td>先启动推理服务。按服务选择协议，填写含推理路径的完整地址。例如 Ollama 原生服务的路径是 <code>/api/chat</code>，使用兼容接口时常见路径是 <code>/v1/chat/completions</code>。</td></tr><tr><th scope="row">外部 API</th><td>按所选协议填写服务商给出的完整推理地址，或从「环境变量」下拉框选地址。核对显示的域名与路径后再选密钥。</td></tr><tr><th scope="row">模型 ID</th><td>填当前服务实际支持的完整标识。相同的模型在官网、订阅网关和本机可有不同 ID。目录查询失败时可按服务商资料手填。</td></tr><tr><th scope="row">认证方式</th><td>按服务选择认证头。自定义请求头只放非敏感路由信息，密钥只放在专用栏位。</td></tr></tbody></table></div>
+        <h3>用一种方式提供密钥</h3>
+        <ul><li><b>环境变量</b>　在下拉框选择变量名，例如 <code>MODEL_API_KEY</code>。可手动输入变量名，平台检查工作台进程能否读取它。地址和密钥要分开选。</li>
+        <li><b>保存在本机浏览器</b>　留空密钥环境变量名，填 API 密钥，勾选「随档案保存输入的密钥并默认使用」，最后保存档案。密钥加密保存在当前浏览器。可在编辑框中移除。共用设备请勿保存。</li>
+        <li><b>临时密钥</b>　取消保存后只供本次操作使用，测试完清空是正常现象。服务地址、模型或认证发生变化时，请再次确认凭据。</li></ul>
+        <aside class="safe"><strong>测试连接成功以后</strong><p>小请求能收到回复，只能证明这次请求可用。真实实验还受输入长度、输出上限、流式协议、超时和服务额度影响。</p></aside>
+      </div>
+      <footer>
+        <a href="#start">三项实践使用说明书</a>
+        <a class="site-link" href="../#/models" hidden>打开工作台相应页面 <span aria-hidden="true">→</span></a>
+        <span>03　/　13</span>
+      </footer>
+    </section>
+    <section id="budget" class="chapter " aria-labelledby="title-3">
+      <div class="eyebrow"><span>通用测试模板　/　4.0</span><span>04　预算与参数</span></div>
+      <h2 id="title-3">分清字符、Token 和费用</h2>
+      <p class="subtitle">先核对模型能接收多长的输入，再为输出留够空间。</p>
+      <div class="body">
+        <div class="table-box"><table><thead><tr><th>设置</th><th>含义与调整建议</th></tr></thead><tbody><tr><th scope="row">总上下文</th><td>模型单次请求的输入和输出总窗口。可用「查询服务商」「本地资料库」或「手动填写」。网关可能另有限制，以实际服务为准。</td></tr><tr><th scope="row">最大输出</th><td>本次最多允许模型生成多少 Token。若模型有独立输出上限，还须满足该上限。「一键调整」只改当前表单，保存后才更新档案。</td></tr><tr><th scope="row">提示词字符上限</th><td>包含模板、选中源码、需求以及实践 2 的旧测试和反馈。只是本地字符闸门，不会扩大模型上下文。</td></tr><tr><th scope="row">温度与流式</th><td>温度控制采样设置。流式响应要求协议与模型都支持。声明不支持时使用非流式，避免把协议错误当成网络错误。</td></tr></tbody></table></div>
+        <h3>例　为什么调整后仍会超限</h3>
+        <p>假设反馈提示词有 143,722 个字符，而本轮字符上限是 60,000。可先缩小证据页，或在模型管理中把上限提高到能容纳正文的值。再核对估算输入 Token 与最大输出之和是否超过总窗口。字符和 Token 之间没有固定换算关系。</p>
+        <p>若总窗口为 73,728 Token，最大输出为 25,600 Token，输入预算最多还剩 <b>48,128 Token</b>。这里没有计算服务商额外模板的开销，长请求应留余量。</p>
+        <h3>改了档案，哪一轮会变</h3>
+        <ul><li>实践 1 以手填值为准。实践 2 可同步本地或外部 API 档案，AUP 温度沿用源实验。</li>
+        <li>实践 3 从基线独立配置。同一模型后来修改了档案，也要在对照页明确选择要覆盖的字段。</li>
+        <li>已提交任务和历史实验保留当时设置。修改档案不会改写旧报告。提交新请求前重新预检。</li></ul>
+        <aside class="caution"><strong>预算提示</strong><p>模型窗口与订阅额度分别计算。限制调用时请选定文件，核对批次数，关闭额外修复和「允许模型额外修正一次回复格式」，再把网络重试次数设为 0。</p></aside>
+      </div>
+      <footer>
+        <a href="#start">三项实践使用说明书</a>
+        <a class="site-link" href="../#/models" hidden>打开工作台相应页面 <span aria-hidden="true">→</span></a>
+        <span>04　/　13</span>
+      </footer>
+    </section>
+    <section id="cloud" class="chapter " aria-labelledby="title-4">
+      <div class="eyebrow"><span>通用测试模板　/　4.0</span><span>05　AUP 云端</span></div>
+      <h2 id="title-4">用自己的 AUP 账号运行模型</h2>
+      <p class="subtitle">可选路径。如果已有本机推理或外部 API，直接前往下一节。</p>
+      <div class="body">
+        <p>下载 Chromium 时，便携版双击 <code>program/可选-下载AUP浏览器.cmd</code>，源码版运行 <code>python -I -B setup_workbench.py --with-aup</code>。进入「模型管理 → AUP 云端」，只填可信站点的根地址。</p>
+        <figure class=""><img src="./images/cloud.png" alt="新建 AUP 模型时设置是否保留文件，核对上下文、最大输出和可用输入。"><figcaption>总上下文减最大输出等于可用输入。图中最大输出占 50%，为提示词和源码留出 16,384 Token。</figcaption></figure>
+        <ol>
+        <li><b>连接并查价。</b>停机后或目录过期时点「同步余额与算力」。选择环境、GPU、时长和预算。查价后在左侧核对余额、报价和预计剩余积分，再确认开机。开机后此处显示剩余时间、预计到时和「新建模型」。</li>
+        <li><b>新建模型。</b>来源选「AUP 云端」。选已有模型或填 <code>Qwen/Qwen2.5-Coder-7B-Instruct</code> 这样的完整 ID，选版本、精度和是否保留。未识别上限时，点「读取总 Token」匿名查询公开配置，或手动填写。保存档案不会开机或下载权重。</li>
+        <li><b>预检和加载。</b>工作区就绪后点「保存并预检」。无名旧缓存可在「管理云端文件」中匹配。核对下载量后点「加载模型」。保留的文件可在 JupyterLab 主目录的 <code>UTT-Models</code> 查看。</li>
+        <li><b>进入实践。</b>在档案上点「用于实践 1」。点顶部倒计时返回运行区，剩 5 分钟变橙，最后 1 分钟变红。</li>
+        <li><b>按需删除。</b>先卸载，在「新建模型 → 管理云端文件」点「删除云端文件」。核对版本、文件数和释放空间再确认。删除无法撤销，共用文件会保留。</li>
+        </ol>
+        <aside class="caution"><strong>结束时点「停机并核账」</strong><p>倒计时归零、关闭网页或卸载模型都不能证明已停机。断线时先到官网核实。展开「使用历史与积分账本」，点「读取官网历史」查看最近最多 20 场。官网未标时区时显示站点时间。本机账本仅含本机记录，扣费以官网为准。</p></aside>
+      </div>
+      <footer>
+        <a href="#start">三项实践使用说明书</a>
+        <a class="site-link" href="../#/models" hidden>打开工作台相应页面 <span aria-hidden="true">→</span></a>
+        <span>05　/　13</span>
+      </footer>
+    </section>
+    <section id="p1" class="chapter practice" aria-labelledby="title-5">
+      <div class="eyebrow"><span>通用测试模板　/　4.0</span><span>06　实践 1 · 基线</span></div>
+      <h2 id="title-5">从项目中选定测试范围</h2>
+      <p class="subtitle">先选或新建分组，实验名称留空可自动生成。点「＋ 新建实验」保留项目、扫描结果、模型和分组，重置本轮名称、范围、需求和参数。</p>
+      <div class="body">
+        <figure class=""><img src="./images/p1-steps.png" alt="点击步骤可以直接跳转，不会提交实验。选择探索式时，需求正文可以留空。"><figcaption>点击步骤可以直接跳转，不会提交实验。选择探索式时，需求正文可以留空。</figcaption></figure>
+        <h3>01　选择项目并扫描</h3>
+        <p>选择 <code>Baseline_Template_v3.6/v3.6.4/examples/python</code>，点「扫描项目」，核对 Python 和 pytest。按文件只选 <code>src/capacity.py</code>。查看「项目最深」「当前最多」和依赖路径。0 层不自动附带，1 层只选直接依赖。指定类或函数时可勾选「附带依赖文件」。</p>
+        <h3>02　选择模型并确定测试依据</h3>
+        <p>使用 AUP 时选择参数档案，核对温度和最大输出，必要时点「调整本轮参数」。本地模型和外部 API 可展开「调整参数与认证」。需求模式可选探索式，或填入下面的独立要求。</p>
+        <blockquote>给定容量和已占用数，返回剩余座位。两者均为非负整数。已满或超出容量时返回 0。任一输入为负数时抛出 ValueError。</blockquote>
+        <p>示例测试目录为 <code>tests</code>。保留自动识别，关闭额外模型修复。换目录后重新扫描。</p>
+        <h3>03　预检、预览，再提交</h3>
+        <figure class=""><img src="./images/p1-confirm.png" alt="本地模型和外部 API 可勾选「仅生成测试草稿」。按钮会随选择改变。"><figcaption>本地模型和外部 API 可勾选「仅生成测试草稿」。按钮会随选择改变。</figcaption></figure>
+        <ol><li>AUP 档案与已加载模型匹配后，第 2 步变绿。点「预检配置」，在按钮下方查看结果。</li><li>点「生成提示词预览」，核对源码、需求和预算。移除密钥、个人信息和无权外发的内容。</li><li>可勾选「仅生成测试草稿」。提交后查「实时任务日志」，从「实验与报告」进入详情。</li></ol>
+        <aside class="safe"><strong>完成标志</strong><p>在详情中可以查看生成的测试文件。仅生成草稿时还没有通过率，继续下一节执行草稿后才会出现。</p></aside>
+      </div>
+      <footer>
+        <a href="#start">三项实践使用说明书</a>
+        <a class="site-link" href="../#/practice-1" hidden>打开工作台相应页面 <span aria-hidden="true">→</span></a>
+        <span>06　/　13</span>
+      </footer>
+    </section>
+    <section id="review" class="chapter practice" aria-labelledby="title-6">
+      <div class="eyebrow"><span>通用测试模板　/　4.0</span><span>07　核验与执行</span></div>
+      <h2 id="title-6">把生成的代码和测得的结果对应起来</h2>
+      <p class="subtitle">先看名称、来源和四项结果。点来源编号回查原实验，展开查看其他指标、配置和云端记录。</p>
+      <div class="body">
+        <figure class=""><img src="./images/review-versions.png" alt="在「实验与报告 → 测试代码与人工核验」中切换三个版本。"><figcaption>在「实验与报告 → 测试代码与人工核验」中切换三个版本。</figcaption></figure>
+        <div class="table-box"><table><thead><tr><th>版本</th><th>用途和操作</th></tr></thead><tbody><tr><th scope="row">模型原稿</th><td>生成的原始文件，只读。记录模型独立生成的效果时，执行这一稿。</td></tr><tr><th scope="row">人工修改稿</th><td>修正导入路径、错误断言或不安全操作。核对每个已编辑文件，点「保存核验稿」。切换页面能暂存改动，关闭或刷新前要保存。</td></tr><tr><th scope="row">实际执行稿</th><td>复查选中执行记录真正使用的代码。对比之前，先看这条记录的版本和时间。</td></tr></tbody></table></div>
+        <h3>在「操作与恢复」中执行</h3>
+        <p>检查测试、依赖和构建脚本，留意网络、文件写入、子进程和凭据访问。请在隔离环境中执行。核验稿与原稿相同时，点「执行模型原稿」。改动并保存后可点「执行人工修改稿」。若别处更新了文件，刷新详情重新核对。切到本次执行记录再读结果。</p>
+        <aside class="caution"><strong>执行环境由使用者控制</strong><p>工作台会运行项目和模型生成的代码。不要在带有真实凭据、重要文件或高权限的环境中运行不可信代码。需要时请使用无敏感数据、限制网络的独立虚拟机。</p></aside>
+        <h3>区分已测得、已跳过和未执行</h3>
+        <figure class=""><img src="./images/p2-report.png" alt="实测示例中 3 条测试都通过了，行和分支覆盖率均为 100%。测出 12 个有效变异中的 10 个，变异率为 83.3%。3 个可判定的注入缺陷中检出 2 个。"><figcaption>实测示例中 3 条测试都通过了，行和分支覆盖率均为 100%。测出 12 个有效变异中的 10 个，变异率为 83.3%。3 个可判定的注入缺陷中检出 2 个。</figcaption></figure>
+        <ul><li>先看通过、失败、错误和跳过的数量。到「执行阶段与日志」找首个失败原因。任务完成不代表每条测试都通过。</li><li>行、分支和语句的统计对象不同。覆盖命令失败时，残留报告只能用来排错。</li><li>有效杀死率 = 杀死数 ÷（杀死数 + 存活数）。请同时记录分母、未覆盖、超时和其他未判定数量。变异已跳过时先看原因。有测试失败可点「查看失败原因」直达日志。未设置命令和真实 0% 会分别显示。</li></ul>
+      </div>
+      <footer>
+        <a href="#start">三项实践使用说明书</a>
+        <a class="site-link" href="../#/experiments" hidden>打开工作台相应页面 <span aria-hidden="true">→</span></a>
+        <span>07　/　13</span>
+      </footer>
+    </section>
+    <section id="p2" class="chapter practice" aria-labelledby="title-7">
+      <div class="eyebrow"><span>通用测试模板　/　4.0</span><span>08　实践 2 · 改进测试</span></div>
+      <h2 id="title-7">带着失败信息或覆盖缺口改进</h2>
+      <p class="subtitle">根据报错修正测试，或针对没测到的场景补写用例。旧结果会保留。</p>
+      <div class="body">
+        <h3>01　选择一条已执行的记录</h3>
+        <p>在报告点「实践 2 改进」，也可在实践 2 选源实验。只有草稿时先执行。来源有新结果，点「重新读取结果」后再预检。</p>
+        <figure class=""><img src="./images/p2-evidence.png" alt="实践 2 根据来源实验给出建议。本例有 2 个变异没有被发现。点「查看要改的内容」看位置和详细说明。"><figcaption>实践 2 根据来源实验给出建议。本例有 2 个变异没有被发现。点「查看要改的内容」看位置和详细说明。</figcaption></figure>
+        <ul><li><b>失败修复</b>　核对失败用例的期望和实际值。本轮只修改失败测试文件，暂不补充缺口。保留有效断言。</li><li><b>补写测试</b>　在源实验下方点「查看要改的内容」，可分别翻看覆盖与变异缺口。每批填 3，点「下一批」选第 4 至 6 条。留空选全部，填 0 跳过该类。未覆盖变异体排在存活项之后。</li></ul>
+        <h3>02　写目标并核对本轮参数</h3>
+        <p>把改进标签填为 <code>P2-Rev1</code>，目标写成「修复空输入场景，保持原有正常路径的断言」。展开「本轮模型预算与生成参数」。接口和认证沿用来源，匹配档案时生成参数随档案更新，手填覆盖只对本轮生效。</p>
+        <figure class=""><img src="./images/p2-budget.png" alt="清空手填值可恢复默认。图中默认使用非流式响应，改完请再预检。"><figcaption>清空手填值可恢复默认。图中默认使用非流式响应，改完请再预检。</figcaption></figure>
+        <h3>03　预检、生成、回看区别</h3>
+        <p>点「预检改进配置」检查预算。可先选「只生成草稿，确认后再运行」。生成后检查断言是否原样返回。执行后先看顶部六项结果，展开「查看说明」区分旧测试转失败和新增失败。点「查看这行代码」定位到实际运行的文件。</p>
+        <aside class="safe"><strong>判断是否真的改进</strong><p>两轮同为 7/9 也要看失败用例。若反馈后原稿没变，先核对失败原因。原来通过的用例转为跳过或未匹配时，检查是否改名、漏跑或删掉了断言。</p></aside>
+      </div>
+      <footer>
+        <a href="#start">三项实践使用说明书</a>
+        <a class="site-link" href="../#/practice-2" hidden>打开工作台相应页面 <span aria-hidden="true">→</span></a>
+        <span>08　/　13</span>
+      </footer>
+    </section>
+    <section id="p3" class="chapter practice" aria-labelledby="title-8">
+      <div class="eyebrow"><span>通用测试模板　/　4.0</span><span>09　实践 3 · 对照</span></div>
+      <h2 id="title-8">一次只改变一个可解释的参数</h2>
+      <p class="subtitle">目标是比较参数或策略。要研究温度的影响，先固定项目、模型、范围、测试框架和执行条件。</p>
+      <div class="body">
+        <h3>01　建立对照组</h3>
+        <p>进入「实践 3」，在「基线实验」里选实践 1 的原始基线。核对它的生成和执行版本。给新配置组取名，例如 <code>P3-Temp06</code>。若要研究改进后的配置，明确记录所选的改进轮次。</p>
+        <figure class=""><img src="./images/p3-mode.png" alt="勾选严格单变量模式。预期变量可以指定为采样温度 temperature。"><figcaption>勾选严格单变量模式。预期变量可以指定为采样温度 temperature。</figcaption></figure>
+        <h3>02　只勾选要改的字段</h3>
+        <p>沿用基线实际参数。本例只改温度，从 0 改为 0.6。点「核对配置差异」看前后值。固定文件时深度无效。「改为自动附带」也会改变文件设置，单独比较深度请选择自动附带的基线。</p>
+        <figure class=""><img src="./images/p3-temperature.png" alt="手动指定 0.6。其他字段保留基线，避免把模型管理中的新值混进对照。"><figcaption>手动指定 0.6。其他字段保留基线，避免把模型管理中的新值混进对照。</figcaption></figure>
+        <h3>03　看预检差异，再提交</h3>
+        <p>点「预检配置」。严格模式只允许变动一个主变量。核对提示词和费用，再按基线流程生成、审阅和执行。</p>
+        <figure class=""><img src="./images/p3-audit.png" alt="本例只改了采样温度。配置值、发送的请求和服务端确认值需要分别看。"><figcaption>本例只改了采样温度。配置值、发送的请求和服务端确认值需要分别看。</figcaption></figure>
+        <div class="table-box"><table><thead><tr><th>对照示例</th><th>可以怎样解释</th></tr></thead><tbody><tr><th scope="row">基线 8/9，行覆盖 74/85</th><td>记录原始版本、提示词指纹和配置温度 0。</td></tr><tr><th scope="row">对照 9/9，行覆盖 76/85</th><td>本次对照温度 0.6，提示词指纹相同。这一次多覆盖了两行。</td></tr><tr><th scope="row">每种配置只有一次采样</th><td>无法据此确定哪种温度更好。需在一致条件下独立重复，查看波动和失败。</td></tr></tbody></table></div>
+        <aside class="note"><strong>同时调整多个参数</strong><p>指标持平时，从报告进入实验对比。表格上方的提示可区分生成稿、执行稿和逐条结果。展开「查看说明」和「查看逐条结果、参数和运行编号」看具体变化。一次改多项无法判断单个参数的影响。</p></aside>
+      </div>
+      <footer>
+        <a href="#start">三项实践使用说明书</a>
+        <a class="site-link" href="../#/practice-3" hidden>打开工作台相应页面 <span aria-hidden="true">→</span></a>
+        <span>09　/　13</span>
+      </footer>
+    </section>
+    <section id="languages" class="chapter more" aria-labelledby="title-9">
+      <div class="eyebrow"><span>通用测试模板　/　4.0</span><span>10　跨语言项目</span></div>
+      <h2 id="title-9">换语言时，先验证项目自己能运行</h2>
+      <p class="subtitle">先用项目原有工具跑通一条测试，再让工作台使用同一框架、目录和入口。以下均为常见起点。</p>
+      <div class="body">
+        <div class="table-box"><table><thead><tr><th>项目</th><th>定位与运行入口</th><th>读报告时检查</th></tr></thead><tbody><tr><th scope="row">Python</th><td>选含包或 <code>pyproject.toml</code> 的目录。常用 <code>python -m pytest</code>。</td><td>核对 Python 环境、包导入方式和覆盖的源文件范围。</td></tr><tr><th scope="row">Java</th><td>从 <code>pom.xml</code> 或 Gradle 构建文件定位模块。用项目自带 Wrapper 或已安装的构建工具。</td><td>确认测试引擎与 JDK 版本。JaCoCo 报告需要项目启用相应构建步骤。</td></tr><tr><th scope="row">JS / TS</th><td>核对 <code>package.json</code> 的脚本、锁文件和模块格式。纯 Node 项目可用 <code>node --test</code>。</td><td>TS 需要适配的编译或运行环境。核对 LCOV 中的文件是否对应真实源码。</td></tr><tr><th scope="row">Go</th><td>从 <code>go.mod</code> 所在模块开始，先跑 <code>go test ./...</code>。</td><td>Go 覆盖率常按语句计量，不能直接当作行覆盖率。</td></tr><tr><th scope="row">Rust</th><td>从 <code>Cargo.toml</code> 对应的 crate 或工作区开始，先跑 <code>cargo test</code>。</td><td>区分单元、集成和文档测试。收集覆盖率常需单独安装工具。</td></tr><tr><th scope="row">C# / .NET</th><td>选择解决方案或含测试项目的目录，核对 <code>dotnet test</code> 指向的项目。</td><td>运行成功不代表收集了覆盖率。确认测试项目包含兼容的收集器。</td></tr></tbody></table></div>
+        <h3>遇到多模块或混合语言仓库</h3>
+        <ol><li>先在独立目录准备依赖。核对安装、构建和测试脚本，确认允许执行。只选择一个可独立验证的子项目。</li><li>扫描后检查主语言、测试框架、测试目录及索引。自动选择不合适时，展开「高级执行设置」指定项目实际使用的入口。</li><li>先选少量源文件，查看预览和执行日志。确认实际命令、工作目录与报告对应后，再扩大范围。切换到另一项目时新建空间。</li></ol>
+        <aside class="caution"><strong>工具栏显示已检测到，测试仍失败</strong><p>工具检测只证明找到了可用的命令。项目的依赖、构建配置、网络权限和版本约束仍需满足。「一键下载」只下载文件，安装并配置好路径后请重新检查。</p></aside>
+      </div>
+      <footer>
+        <a href="#start">三项实践使用说明书</a>
+        <a class="site-link" href="../#/environment" hidden>打开工作台相应页面 <span aria-hidden="true">→</span></a>
+        <span>10　/　13</span>
+      </footer>
+    </section>
+    <section id="share" class="chapter more" aria-labelledby="title-10">
+      <div class="eyebrow"><span>通用测试模板　/　4.0</span><span>11　对比与导出</span></div>
+      <h2 id="title-10">准备一份可以复查的结果</h2>
+      <p class="subtitle">在「实验与报告」点实验名旁的铅笔改名、分组或写备注。旧记录也能勾选多条，再点「批量分组」。</p>
+      <div class="body">
+        <h3>在同一空间比较</h3>
+        <ol><li>从「全部状态」筛选测试结果。勾选两条，点「对比选中实验」。表格从左读到右，列标题可回报告。选「重新选择实验」可交换顺序。</li><li>比较前先看差异提示。项目修订、范围、依赖、模型版本、执行环境或测试稿不同，都可能影响结果。分别列出失败、跳过和未测项。</li><li>同稿复测请在报告展开说明，点「用相同测试再跑一次」。确认项目和命令可信。复跑不请求模型，独立生成新测试可能计费。</li><li>实验分组只用于整理。聚合按配置组统计。记录变化后，重新聚合或重新对比再导出。</li></ol>
+        <p>看用例数下方的「其中生成」。展开「新增覆盖」，点「核算覆盖贡献」会额外运行本机测试，分别列出原项目、仅生成文件和合并结果。新增覆盖只计合并后首次覆盖的源码。</p>
+        <h3>选用合适的导出文件</h3>
+        <div class="table-box"><table><thead><tr><th>目的</th><th>建议选择</th><th>分享前检查</th></tr></thead><tbody><tr><th scope="row">对外展示指标</th><td>详情 → 导出 → 导出指标摘要</td><td>先看参数、指纹和指标是否适合公开。</td></tr><tr><th scope="row">进一步分析</th><td>实验对比 → 导出结果 → CSV 或 JSON</td><td>附带编号、名称、分组和来源编号，省略备注。核对分母、单位与缺失值。</td></tr><tr><th scope="row">复查执行过程</th><td>实验详情或对比页的 Markdown</td><td>检查路径、模型服务地址、错误消息、源码与权限。</td></tr><tr><th scope="row">内部保留完整证据</th><td>复制受控的实验目录，或使用可用的归档下载</td><td>完整文件可能含提示词和源码，限制访问。</td></tr></tbody></table></div>
+        <h3>同时记录消耗与失败</h3>
+        <p>查看「模型调用与用量」和「成本分析」。同一场 AUP 的多个实验共用一笔积分记录，对比时只列一次。余额变化和账单实扣可能不同。未核实费用时保留未知，超时、截断和失败记录也要保留。</p>
+        <aside class="safe"><strong>发布前做一次干净解压检查</strong><p>公开项目只分发源代码、启动文件、许可证、说明和已获授权的示例。不要发布 local-only、浏览器资料、密钥、私有测试集或带真实账号的截图。</p></aside>
+      </div>
+      <footer>
+        <a href="#start">三项实践使用说明书</a>
+        <a class="site-link" href="../#/compare" hidden>打开工作台相应页面 <span aria-hidden="true">→</span></a>
+        <span>11　/　13</span>
+      </footer>
+    </section>
+    <section id="help" class="chapter more" aria-labelledby="title-11">
+      <div class="eyebrow"><span>通用测试模板　/　4.0</span><span>12　排错与恢复</span></div>
+      <h2 id="title-11">遇到阻塞，先找失败的阶段</h2>
+      <p class="subtitle">打开「实时任务日志」查看第一个失败阶段。先保存现场，确认原因再决定要不要重新请求模型。</p>
+      <div class="body">
+        <div class="table-box"><table><thead><tr><th>现象</th><th>先做什么</th></tr></thead><tbody><tr><th scope="row">模型 ID 查不到上限</th><td>确认当前服务的完整模型 ID。查看目录建议和本地资料库。服务没有提供可信上限时，按部署资料手填。</td></tr><tr><th scope="row">环境变量未配置</th><td>确认填写的是变量名，工作台运行在同一用户环境。Windows 修改用户变量后重新检查。命令行临时变量只对从该终端启动的进程生效。</td></tr><tr><th scope="row">预检按钮不可用</th><td>看表单底部提示，复查模型、项目、空间绑定、流式能力和预算。使用档案的默认值时要清除手动覆盖。</td></tr><tr><th scope="row">HTTP 400</th><td>核对推理协议、完整路径、模型 ID、输出上限和不支持的参数。先查服务商返回的说明，不要反复发送相同请求。</td></tr><tr><th scope="row">unexpected EOF 或超时</th><td>先查服务商用量和请求记录。服务端可能已经接收请求。若已有完整原始回复，可在「操作与恢复」中先尝试离线恢复解析。</td></tr><tr><th scope="row">没有执行摘要</th><td>先看是否只生成了草稿，或在生成、解析、落盘时就已失败。确认已有完整测试后再手动执行。</td></tr><tr><th scope="row">变异测试没有分数</th><td>看阶段状态、日志和工具配置。基线未通过可能触发跳过，缺少工具、未启用或没有可解析报告也会导致缺失。</td></tr><tr><th scope="row">切换后找不到实验</th><td>核对当前空间和项目、浏览器地址及启动目录。在侧栏「回收站」查看是否误删了空间。未提交的配置没有实验编号。</td></tr></tbody></table></div>
+        <h3>什么时候可以继续</h3>
+        <p>模型返回的内容已保存时，优先检查本地能否恢复。执行测试时失败，可保留原稿，修正环境或保存人工稿后重新执行。AUP 状态不明时先核对官网会话和扣费，再考虑重新开机。</p>
+        <aside class="caution"><strong>删除空间与找回文件</strong><p>「删除空间」先移到工作台回收站，点「恢复」可找回。若再点「删除」并确认，整个空间会移到系统回收站。先在那里按文件夹名还原，再回工作台回收站点「恢复」。单条「删除实验」会连同子实验一起删除，无法撤销。云端需另行停机。</p></aside>
+      </div>
+      <footer>
+        <a href="#start">三项实践使用说明书</a>
+        <a class="site-link" href="../#/jobs" hidden>打开工作台相应页面 <span aria-hidden="true">→</span></a>
+        <span>12　/　13</span>
+      </footer>
+    </section>
+    <section id="notebook" class="chapter more" aria-labelledby="title-12">
+      <div class="eyebrow"><span>通用测试模板　/　4.0</span><span>13　Notebook 与内核</span></div>
+      <h2 id="title-12">同一个测试内核，两个使用入口</h2>
+      <p class="subtitle">日常测试从网站开始。需要逐步检查扫描、提示词或原始指标时，再打开随包 Notebook。</p>
+      <div class="body">
+        <div class="table-box"><table><thead><tr><th>组成</th><th>负责的事情</th></tr></thead><tbody><tr><th scope="row">网站</th><td>管理模型、AUP 会话、实验空间、表单、任务、对比和导出。网页通过本机后端调用 Python 代码。</td></tr><tr><th scope="row">Python 测试内核</th><td>识别项目、规划测试范围、构造提示词、解析测试、执行命令和读取报告。</td></tr><tr><th scope="row">Notebook</th><td>以单元格逐步调用同版 Python 模块，便于检查中间结果。无需运行 Notebook 即可使用网站。</td></tr></tbody></table></div>
+        <h3>用 Notebook 检查一个项目</h3>
+        <ol><li>使用支持 Jupyter 的编辑器，选择已经装好依赖和 <code>ipykernel</code> 的 Python 环境。内核路径为 <code>Baseline_Template_v3.6/v3.6.4</code>，打开里面的 <code>universal_project_test.ipynb</code>。</li>
+        <li>从第一格开始运行。默认示例只扫描项目和预览提示词，不调用模型。换项目请一起改 <code>project</code>、<code>focus</code> 和 <code>requirements</code>，文件名使用相对路径。</li>
+        <li>要读网站结果，将末尾的 <code>experiment</code> 设成实验详情中包含 <code>run.json</code> 的单次实验目录，例如 <code>Path("D:/work/…/P1-Base")</code>。核对执行轮次，避免把草稿看成已执行实验。</li></ol>
+        <h3>给二次开发者</h3>
+        <p>从内核目录查看 <code>project_runner.py</code> 和 <code>run_experiment.py</code>。进入同一 Python 环境后，先阅读命令的帮助，再用自己的配置做本地预检。网页的模型档案和登录资料不随 Notebook 分发。</p>
+        <pre><code>python -I -B run_experiment.py --help</code></pre>
+        <aside class="safe"><strong>保持版本和证据一致</strong><p>切换版本后重启 Jupyter 内核。不要同时用两个入口写同一条实验。分享 Notebook 前清除输出、绝对路径、密钥和私有内容。遇到分歧先核对实际加载的代码路径、实验配置、原始日志和报告。</p></aside>
+      </div>
+      <footer>
+        <a href="#start">三项实践使用说明书</a>
+        <a class="site-link" href="../#/overview" hidden>打开工作台相应页面 <span aria-hidden="true">→</span></a>
+        <span>13　/　13</span>
+      </footer>
+    </section>
+  </main>
+</div>
+</body>
+</html>

@@ -1,0 +1,2 @@
+# One entry point for both a source checkout and the prebuilt release.
+-r Web_Platform_v3.6/v3.6.4/backend/requirements.txt

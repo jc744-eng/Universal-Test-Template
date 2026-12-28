@@ -1,0 +1,11 @@
+# Desktop service and Python project runner. The AUP browser is a separate download.
+fastapi>=0.115.12,<1
+uvicorn>=0.34,<1
+python-multipart>=0.0.20,<1
+cryptography>=45,<51
+playwright>=1.56,<2
+packaging>=24.2,<30
+requests>=2.32.4,<3
+websocket-client>=1.8,<2
+pytest>=8.3.5,<10
+coverage>=7.8,<8

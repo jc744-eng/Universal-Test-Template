@@ -1,0 +1,112 @@
+{
+  "scope": "单一模拟账号 · 第一批",
+  "sessions": [
+    {
+      "id": "s1",
+      "selected": "X",
+      "meter": "minute",
+      "unit": "演示积分",
+      "status": "completed",
+      "requested": 60,
+      "used": 37,
+      "candidates": [
+        "X",
+        "Y"
+      ],
+      "actual": "X",
+      "gpu": "X",
+      "model": "模型甲",
+      "cards": 1,
+      "experiment": "初次",
+      "link": "引用1",
+      "snapshot": {
+        "source": "模拟报价单",
+        "at": "2026-01-01T00:00:00Z",
+        "basis": "bundle",
+        "rates": {
+          "X": 4,
+          "Y": 2
+        }
+      }
+    },
+    {
+      "id": "s2",
+      "meter": "minute",
+      "unit": "演示积分",
+      "status": "completed",
+      "requested": 60,
+      "used": 30,
+      "candidates": [
+        "X",
+        "Y"
+      ],
+      "actual": "Y",
+      "gpu": "Y",
+      "model": "模型乙",
+      "cards": 1,
+      "experiment": "改进",
+      "link": "引用2",
+      "snapshot": {
+        "source": "模拟报价单",
+        "at": "2026-01-01T00:00:00Z",
+        "basis": "bundle",
+        "rates": {
+          "X": 4,
+          "Y": 2
+        }
+      }
+    },
+    {
+      "id": "s3",
+      "meter": "minute",
+      "unit": "演示积分",
+      "status": "completed",
+      "requested": 60,
+      "used": 37,
+      "candidates": [
+        "X",
+        "Y"
+      ],
+      "actual": null,
+      "gpu": null,
+      "model": null,
+      "cards": 1,
+      "experiment": null,
+      "link": null,
+      "snapshot": {
+        "source": "模拟报价单",
+        "at": "2026-01-01T00:00:00Z",
+        "basis": "bundle",
+        "rates": {
+          "X": 4,
+          "Y": 2
+        }
+      }
+    },
+    {
+      "id": "s4",
+      "meter": "token",
+      "unit": "USD",
+      "status": "completed",
+      "used": 90,
+      "actual": "输入"
+    }
+  ],
+  "experiments": {
+    "初次": {
+      "source": "模拟测评",
+      "basis": "同组任务",
+      "metric": "覆盖率（百分点）",
+      "quality": 60,
+      "valid": 5
+    },
+    "改进": {
+      "source": "模拟测评",
+      "basis": "同组任务",
+      "metric": "覆盖率（百分点）",
+      "quality": 72,
+      "valid": 6,
+      "before": "初次"
+    }
+  }
+}

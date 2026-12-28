@@ -1,0 +1,73 @@
+{
+  "project": "sample",
+  "source": "src/band.py",
+  "function": "band",
+  "requirements": "Design pytest tests for the integer points function band(n). Input 0 through 3 gives 2 points, 4 through 8 gives 5, 9 through 12 gives 9, above 12 gives 11. Use from src.band import band. Select two distinct cases from the baseline input pool. For a feedback revision retain all prior tests and add four distinct cases from the additional input pool. Use one assertion per test function.",
+  "initial": [
+    [
+      0,
+      2
+    ],
+    [
+      1,
+      2
+    ],
+    [
+      2,
+      2
+    ],
+    [
+      4,
+      5
+    ],
+    [
+      5,
+      5
+    ],
+    [
+      6,
+      5
+    ]
+  ],
+  "additional": [
+    [
+      3,
+      2
+    ],
+    [
+      7,
+      5
+    ],
+    [
+      8,
+      5
+    ],
+    [
+      9,
+      9
+    ],
+    [
+      12,
+      9
+    ],
+    [
+      13,
+      11
+    ],
+    [
+      16,
+      11
+    ]
+  ],
+  "budget": 2,
+  "add_budget": 4,
+  "baseline": {
+    "temperature": 0.3,
+    "max_tokens": 1024
+  },
+  "variant": {
+    "temperature": 0.8,
+    "max_tokens": 1536
+  },
+  "seed": 43
+}
