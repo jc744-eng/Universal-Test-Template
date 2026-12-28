@@ -18,6 +18,8 @@
 
 ## 第一次启动
 
+工作台在你自己的电脑上运行，需要先下载并启动。只想看看界面和操作流程，可以直接阅读[三项实践图文说明书](guide/README.md)，无需安装。
+
 如果下载的是 **Windows x64 便携版**，请全部解压后双击最外层 `启动工作台.cmd`，无需另装工作台使用的 Python 和依赖。启动器会自动选择空闲端口。测试 Java、Go 等项目仍需对应的工具链和项目依赖。
 
 以下安装步骤适用于 **源码版**。把完整发布包解压到可以写入的短路径。准备 64 位 Python 3.11 或更高版本和现代浏览器。发布包包含已经构建的网页，使用网站无需 Node.js、Jupyter 或 GPU。模型、浏览器登录资料和被测项目依赖需自己提供。
@@ -38,18 +40,24 @@ python3 -I -B setup_workbench.py
 .venv/bin/python -I -B start.py
 ```
 
-打开 [本机工作台](http://127.0.0.1:8040/#/overview)。保留运行窗口，如果端口已占用，按窗口提示在启动命令后加 `--port` 和建议的空闲端口号，再访问新地址。网站仅供可信本机用户使用。先确认云资源已停机，再按 Ctrl+C 退出。
+**启动后怎么访问**
 
-Windows 启动器会核对当前目录与运行版本。另一份工作台占用 8040 时，它会提示冲突，并先尝试绑定备用端口。可保留已有服务。假如提示 8041 可用，在新目录用 `.\.venv\Scripts\python.exe -I -B desktop.py --port 8041` 启动并打开独立页面。端口不会预留，若被其他进程先用，请按新提示重试。如果使用了额外启动参数，请自行保留所需选项。不同端口的浏览器模型档案互不相通，实验仍跟随各自安装目录。
+- 双击 `启动工作台.cmd` 后，工作台就绪时会自动打开浏览器。
+- 在终端运行命令时，`--check` 只做自检。请继续运行最后一条命令启动工作台。
+
+如果浏览器没有自动打开，请把**启动窗口显示的地址**复制到同一台电脑的浏览器中。例如，只有工作台在 8040 端口运行时，才能通过 `http://127.0.0.1:8040/` 访问它。
+
+工作台仅供可信的本机用户使用。使用期间请保留运行窗口。若浏览器提示「拒绝连接」，先检查工作台是否仍在运行，再核对地址和端口。退出前请确认云资源已停机，再按 Ctrl+C。
 
 <details>
 <summary>安装选项与常见问题</summary>
 
+- **端口已占用**　Windows 便携版会自动选择空闲端口。源码版提示端口冲突时，在启动命令末尾加上 `--port` 和提示的端口号后重试。例如，提示 8041 可用时，可在 Windows 源码目录运行 `.\.venv\Scripts\python.exe -I -B desktop.py --port 8041`。不同端口的浏览器模型档案互不相通，实验仍保存在各自的安装目录。
 - 第一次安装默认从 PyPI 下载已构建的 Python 包，在当前目录创建 `.venv`。如遇缺少适配的 Wheel，请检查解释器的版本和架构。建议在新解压目录安装，保留旧目录和数据。
 - 要复现本次 Windows x64 标准 CPython 3.14 环境，可运行 `python -I -B setup_workbench.py --locked`，按 `requirements-windows-cp314.lock` 校验下载文件。其他环境使用默认命令。
 - 离线安装可在相同平台和 Python 版本的联网机器运行 `python -m pip download --only-binary=:all: -r requirements.txt -d wheels`。复制到本机后使用 `python -I -B setup_workbench.py --wheel-dir wheels`。固定版本时下载命令改用上面的锁文件和 `--require-hashes`，安装命令另加 `--locked`。
 - 使用 AUP 的专用窗口时，联网安装命令加 `--with-aup` 以安装 Chromium。不要和离线安装选项同时使用。升级 Playwright 后如果提示缺少匹配的 Chromium，请在安装目录使用工作台自己的 Python。Windows 运行 `.\.venv\Scripts\python.exe -m playwright install chromium`，macOS 或 Linux 运行 `.venv/bin/python -m playwright install chromium`。完成后重新连接即可，无需清除登录资料。
-- 在 GitHub 上可直接阅读[三项实践图文说明书](guide/README.md)。要放大截图或打印，启动工作台后点右上角「使用说明」，也可解压完整下载包后用浏览器打开 `guide/index.html`。
+- 要放大截图或打印说明书，启动工作台后点右上角「使用说明」，也可解压完整下载包后用浏览器打开 `guide/index.html`。
 
 </details>
 
