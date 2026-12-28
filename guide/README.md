@@ -148,9 +148,13 @@ python3 -I -B setup_workbench.py
 
 ## 05　在 AUP 云端运行模型
 
-可选路径。如果已有本机推理或外部 API，直接前往下一节。
+本项目的云端实验使用 [AMD 大学计划学习云平台（AUP Learning Cloud）](https://www.amd.com/zh-cn/corporate/university-program/learning-cloud.html)。模型在 AUP 上生成测试代码，你在本机审阅、执行并查看结果。已配置本地模型或外部 API 的用户可直接进入[实践 1](#p1)。
 
-下载 Chromium 时，便携版双击 `program/可选-下载AUP浏览器.cmd`，源码版运行 `python -I -B setup_workbench.py --with-aup`。进入「模型管理 → AUP 云端」，只填可信站点的根地址。
+**连接前准备**
+
+- 准备有算力使用权限的 AUP 账号和分配给你的站点地址。上面的 AMD 链接用于了解平台和申请访问，工作台中请填写实际登录站点的 HTTPS 根地址。
+- 安装专用浏览器 Chromium。便携版双击 `program/可选-下载AUP浏览器.cmd`，源码版运行 `python -I -B setup_workbench.py --with-aup`。
+- 进入「模型管理 → AUP 云端」，填写站点地址，点击「连接 AUP」。如弹出独立窗口，请用自己的账号登录。提交推理前，确认你有权将所选源码和测试需求发送到云端。
 
 ![新建 AUP 模型时设置是否保留文件，核对上下文、最大输出和可用输入。](./images/cloud.png)
 

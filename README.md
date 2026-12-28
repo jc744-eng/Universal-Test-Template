@@ -1,6 +1,10 @@
 # 通用测试模板 · Universal Test Template 4.0
 
-在本机网站里为一个项目生成测试、审阅代码、运行测试，再用执行结果改进测试或比较模型参数。适用于可以在本机复现构建和测试的项目。支持本地推理、外部 API 和具备相应权限的 AUP 账号。
+通用测试模板是一个在本机运行的软件测试实验工作台，适用于能在本机构建和测试的项目。你可以用大语言模型生成测试，审阅并运行测试代码，再根据执行结果改进用例或对比模型参数。
+
+本项目的云端实验使用 [**AMD 大学计划学习云平台（AUP Learning Cloud）**](https://www.amd.com/zh-cn/corporate/university-program/learning-cloud.html)。在基线测试生成、反馈改进和参数对照三项实践中，`Qwen/Qwen2.5-Coder-7B-Instruct` 在 AUP 的云端 GPU 上生成测试代码，实验人员在本机审阅并执行测试。
+
+如果你已有 AUP 账号和算力权限，请参阅 [AUP 连接与配置指南](guide/README.md#cloud)。没有 AUP 账号也可以完成三项实践，详见[配置本地模型或外部 API](guide/README.md#models)。
 
 ![从生成基线测试到改进测试、比较参数](guide/images/paths.png)
 
