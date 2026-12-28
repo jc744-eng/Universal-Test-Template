@@ -4,7 +4,7 @@
 
 ![从生成基线测试到改进测试、比较参数](guide/images/paths.png)
 
-[三项实践图文说明书](guide/index.html) · [设置参考](REFERENCE.md) · [代码结构](ARCHITECTURE.md) · [参与开发](CONTRIBUTING.md) · [数据与安全](SECURITY.md) · [第三方组件](THIRD_PARTY_NOTICES.md)
+[三项实践图文说明书](guide/README.md) · [设置参考](REFERENCE.md) · [代码结构](ARCHITECTURE.md) · [参与开发](CONTRIBUTING.md) · [数据与安全](SECURITY.md) · [第三方组件](THIRD_PARTY_NOTICES.md)
 
 **R34.12** 多轮测试中，出现跨组同名、展示截断或多个同名 Python 定义时，页面不再根据简写用例名推断代码行。可定位时也会标明这是同名静态提示，实际失败的断言和行号请核对执行日志。
 
@@ -49,7 +49,7 @@ Windows 启动器会核对当前目录与运行版本。另一份工作台占用
 - 要复现本次 Windows x64 标准 CPython 3.14 环境，可运行 `python -I -B setup_workbench.py --locked`，按 `requirements-windows-cp314.lock` 校验下载文件。其他环境使用默认命令。
 - 离线安装可在相同平台和 Python 版本的联网机器运行 `python -m pip download --only-binary=:all: -r requirements.txt -d wheels`。复制到本机后使用 `python -I -B setup_workbench.py --wheel-dir wheels`。固定版本时下载命令改用上面的锁文件和 `--require-hashes`，安装命令另加 `--locked`。
 - 使用 AUP 的专用窗口时，联网安装命令加 `--with-aup` 以安装 Chromium。不要和离线安装选项同时使用。升级 Playwright 后如果提示缺少匹配的 Chromium，请在安装目录使用工作台自己的 Python。Windows 运行 `.\.venv\Scripts\python.exe -m playwright install chromium`，macOS 或 Linux 运行 `.venv/bin/python -m playwright install chromium`。完成后重新连接即可，无需清除登录资料。
-- 启动后点右上角「使用说明」。即使未启动服务，也可直接在浏览器打开 `guide/index.html`。GitHub 网页主要显示 HTML 源码，下载解压后即可离线阅读。
+- 在 GitHub 上可直接阅读[三项实践图文说明书](guide/README.md)。要放大截图或打印，启动工作台后点右上角「使用说明」，也可解压完整下载包后用浏览器打开 `guide/index.html`。
 
 </details>
 

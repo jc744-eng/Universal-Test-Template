@@ -411,6 +411,7 @@ check_project.py
 deploy.py
 desktop.py
 freeze_deploy.py
+guide/README.md
 guide/guide.css
 guide/guide.js
 guide/images/cloud.png
