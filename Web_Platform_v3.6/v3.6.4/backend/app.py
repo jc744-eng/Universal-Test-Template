@@ -288,6 +288,15 @@ class ContributionRequest(BaseModel):
     confirmed: StrictBool
 
 
+class RenameReplyRequest(BaseModel):
+    model_config = {"extra":"forbid"}
+    runs_dir: str | None = None
+    save: StrictBool = False
+    preview_id: str = Field(default="", max_length=64)
+    renames: dict[str, str] = Field(default_factory=dict, max_length=256)
+    reason: str = Field(default="", max_length=200)
+
+
 class OfflineBatchReplyRequest(BaseModel):
     runs_dir: str | None = None
     request_id: str = Field(min_length=1, max_length=96)
@@ -1498,6 +1507,21 @@ def api_contribution(request: Request, exp_name: str, req: ContributionRequest):
             dedupe_key=_dedupe_key("contribution", {"root":str(root), "binding":binding}))
     except (ValueError, OSError) as exc:
         return _bad_request(str(exc))
+
+
+@app.post("/api/runs/{exp_name}/rename-reply")
+def api_rename_reply(exp_name: str, req: RenameReplyRequest):
+    from . import offline_replies
+    try:
+        runs = resolve_runs_dir(req.runs_dir)
+        root = bridge._resolve_experiment_dir(str(runs), exp_name)
+        if root != runs / exp_name:
+            raise ValueError("不能通过链接恢复原始回复。")
+        if req.save:
+            return offline_replies.save_rename(root, req.preview_id, req.renames, req.reason)
+        return offline_replies.preview_rename(root)
+    except (ValueError, OSError) as exc:
+        return _bad_request(str(exc) if type(exc) is ValueError else "文件名不可用或输入不完整。请检查路径及重名情况。")
 
 
 @app.post("/api/runs/{exp_name}/offline-reply")

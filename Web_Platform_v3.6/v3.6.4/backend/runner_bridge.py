@@ -2053,7 +2053,7 @@ def _generated_issue(root):
 
 
 def _recovery_options(root, generation, deadline):
-    from .offline_replies import choices
+    from .offline_replies import choices, can_rename
     blocked = bool(generation.get("materialization_integrity_state") in {"incomplete", "failed"}
                    or generation.get("missing_generated_files") or generation.get("missing_reviewed_files")
                    or generation.get("generated_files_complete") is False
@@ -2063,8 +2063,9 @@ def _recovery_options(root, generation, deadline):
     issue = _generated_issue(root) if generated else (_draft_issue(root) if saved else "")
     candidates = [] if deadline else choices(root)
     blocked = bool(blocked or issue)
-    options = {"has_saved_reply": saved, "has_generated_files": generated, "batch_replies": candidates,
-               "execution_blocked": blocked, "can_resume_reply": saved and not generated and not deadline and not issue,
+    rename = saved and not generated and not deadline and not issue and can_rename(root)
+    options = {"can_rename": bool(rename), "has_saved_reply": saved, "has_generated_files": generated, "batch_replies": candidates,
+               "execution_blocked": blocked, "can_resume_reply": saved and not generated and not deadline and not issue and not rename,
                "can_execute": generated and not blocked and not deadline}
     if not issue and not _recoverable(options) and not deadline:
         if blocked:
@@ -2076,7 +2077,7 @@ def _recovery_options(root, generation, deadline):
 
 
 def _recoverable(options):
-    return bool(options["batch_replies"] or options["can_resume_reply"] or options["can_execute"])
+    return bool(options.get("can_rename") or options["batch_replies"] or options["can_resume_reply"] or options["can_execute"])
 
 
 def _has_saved_reply(root: Path) -> bool:
@@ -2130,15 +2131,20 @@ def _experiment_metrics(root, attempt, sc, es, es_read, run_status):
         deadline = run_status != "cancelled" and _unstarted_deadline(root)
         single = run_status == "failed" and single_reply_rejected(root)
         stopped = stopped_before_reply(root, run_status)
-        if deadline or stopped or single or (run_status == "failed" and rejected_before_execution(root)):
+        from .offline_replies import can_rename
+        collision = run_status == "failed" and can_rename(root)
+        if collision or deadline or stopped or single or (run_status == "failed" and rejected_before_execution(root)):
             reason = ("云端剩余时间不足，请求未开始生成，未执行本地测试。"
                       if deadline else "模型回复未通过格式或完整性检查，未生成测试文件，未执行本地测试。")
             source = "aup_execution" if deadline else "model_reply_parse" if single else "batch_results"
+            if collision:
+                reason = "目标文件重名，未写入生成稿，未执行测试、覆盖率或变异。"
+                source = "model_reply_parse"
             if stopped:
                 reason = "模型生成阶段已取消，未执行本地测试。" if run_status == "cancelled" else "模型调用未产生可用回复，未执行本地测试。"
                 source = "run_status_history" if run_status == "cancelled" else "model_calls"
             for key in ("tests", "line_coverage", "branch_coverage", "mutation"):
-                if card["metric_states"].get(key) == "execution_failed" or (deadline and key == "tests") or stopped:
+                if card["metric_states"].get(key) == "execution_failed" or (deadline and key == "tests") or stopped or collision:
                     card["metric_states"][key] = "not_executed"
                     card["metric_details"][key].update(state="not_executed", reason=reason, source=source)
             card["evidence_status"] = "not_executed"
@@ -3141,7 +3147,7 @@ def _read_experiment_detail(exp_dir, exp_name, attempt_name):
         **options, "no_local_execution": no_local_execution, "deadline_before_generation": deadline,
         "execution_block_reason": execution_block_reason,
         "materialization_integrity_state": materialization_integrity or "not_recorded",
-        "failure_stage": ("模型生成" if no_local_execution and not deadline else rj.get("failure_stage") or ""),
+        "failure_stage": ("测试文件重名" if options["can_rename"] else "模型生成" if no_local_execution and not deadline else rj.get("failure_stage") or ""),
         "failure_reason": san.redact_text(str(rj.get("failure_reason") or (
             "任务已在模型生成阶段取消。如果请求已发出，请核实服务端状态及计费。" if no_local_execution and run_status == "cancelled" else ""))),
         "latest_model_error": model_calls.get("latest_error"),
@@ -4376,6 +4382,9 @@ def execute_resume_reply(
     runner.checked_test_version(payload.get("test_version", "original"))
     set_stage("从已保存原始回复离线恢复")
     exp_dir = _resolve_experiment_dir(runs_dir_str, exp_name)
+    from .offline_replies import can_rename
+    if can_rename(exp_dir):
+        raise ValueError("测试文件重名，请打开关联实验预览并重命名另存。")
     reply_state = _reply_content_state(exp_dir)
     if reply_state is None:
         raise ValueError("原始回复完整性无法核实，请检查文件、大小及记录摘要，禁止替换原件。")

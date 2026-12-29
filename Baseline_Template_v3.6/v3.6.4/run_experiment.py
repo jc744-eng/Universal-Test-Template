@@ -810,7 +810,9 @@ def _run_aup_batches(state, plan):
             output, staged, merged_reply_text, state["test_dir"],
             request=None, max_prompt_chars=state["max_prompt_chars"])
     except Exception as exc:  # noqa: BLE001
-        error = ModelOutputError(f"AUP 模型返回内容无法解析为合法测试文件：{exc}", kind="invalid_tests",
+        collision = getattr(exc, "code", None) == "existing_file_conflict"
+        error = ModelOutputError(str(exc) if collision else f"AUP 模型返回内容无法解析为合法测试文件：{exc}",
+                                 kind="existing_file_conflict" if collision else "invalid_tests",
                                  raw_path=str(reply_path))
         try:
             parse_record = runner.read_json(output / "model_reply_parse.json")
@@ -818,7 +820,7 @@ def _run_aup_batches(state, plan):
             parse_record = {}
         is_validation = isinstance(exc, utt_model_output.ModelOutputValidationError)
         stage_key = "target_path_validation" if is_validation else "format_parse"
-        stage_label = "目标/路径校验" if is_validation else "格式解析"
+        stage_label = "文件重名" if collision else ("目标/路径校验" if is_validation else "格式解析")
         reason = runner.redact_secrets(str(exc))[:500]
         runner.save_json(output / "batch_results.json", {
             "schema_version": utt_aup_status.SCHEMA_VERSION,
@@ -860,6 +862,7 @@ def _run_aup_batches(state, plan):
         })
         runner.update_experiment_status(
             output, "failed", note=str(error), aup_batch_mode="merged",
+            **({"failure_stage": "测试文件重名","failure_reason": str(error)} if collision else {}),
             aup_request_count=1, aup_accepted_request_count=0,
             aup_failed_request_count=1, aup_partial_failure=True,
             aup_materialized_file_count=0)
@@ -1017,6 +1020,11 @@ def _prefetched_aup_results(requests, manifest, prefetched):
 def inspect_aup_target_prompt(state, staged, records, targets, target, allowed_paths, selected_context):
     """The same isolated request contract for preview, estimation and execution."""
     allowed_path = allowed_paths[target]
+    # An independent request is bound to one path. Stop before inference if occupied.
+    try:
+        runner.verify_new_path(allowed_path, *_staged_existing_snapshot(staged))
+    except utt_model_output.ModelOutputValidationError:
+        return "", [], "", "", f"独立请求的固定测试路径已占用：{allowed_path}。请更换测试目录后预检。"
     relations = []
     for clue in records.get(target, {}).get("relations", [])[:24]:
         relations.append(f"{target}:{clue['line']} {clue.get('owner', '')} {clue['kind']} "

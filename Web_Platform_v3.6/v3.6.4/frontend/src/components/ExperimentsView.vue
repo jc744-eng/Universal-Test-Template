@@ -262,7 +262,15 @@
           已保存独立请求回复，可离线检查可用片段。
           <button class="btn btn-sm" @click="tab = 'actions'">查看离线恢复</button>
         </div>
+        <RenameReplyPanel v-if="detail.recovery?.can_rename" :key="detail.name"
+          :name="detail.name" :runsDir="runsDir" @saved="openOfflineDraft" />
         <div v-if="detail.run_json?.offline_recovery" class="alert alert-info small">
+          <details v-if="detail.run_json.file_renames" style="overflow-wrap:anywhere">
+            <summary>查看文件名调整与来源</summary>
+            <div>来源实验 {{ detail.run_json.recovery_parent }} · {{ detail.run_json.rename_reason }}</div>
+            <div v-for="(name, old) in detail.run_json.file_renames" :key="old" class="mono">{{ old }} → {{ name }}</div>
+            <div>原始回复 SHA-256 {{ detail.run_json.original_reply_sha256 }}</div>
+          </details>
           这是独立的本地恢复稿，保留原实验失败记录。<span v-if="!detail.attempts?.length">请核对代码后在「操作与恢复」中手动执行测试。</span>
         </div>
         <div v-if="detail.attempts?.length > 1" class="inline-row" style="margin-bottom:10px">
@@ -286,7 +294,7 @@
           <div class="small" style="margin-top:4px">处理建议：{{ aupAttention(detail).recovery_hint || '前往“AUP 记录/恢复”执行只读恢复检查并核实服务器状态；必要时人工关机并核对积分消耗。未核实所有权前平台不会直接重发停止。' }}</div>
           <div v-if="!detail.recovery?.no_local_execution" class="small" style="margin-top:4px">已生成测试、执行报告与归档仍保留可用；但本次云端任务不计为成功。</div>
         </div>
-        <div v-if="detail.status === 'failed' || detail.status === 'cancelled' || detail.status === 'interrupted' || detail.recovery?.failure_reason"
+        <div v-if="!detail.recovery?.can_rename && (detail.status === 'failed' || detail.status === 'cancelled' || detail.status === 'interrupted' || detail.recovery?.failure_reason)"
           class="alert alert-danger">
           <strong>{{ detail.status_label }}：</strong>{{ detail.recovery?.failure_stage || '执行' }} —
           {{ detail.recovery?.failure_reason || '无详细原因' }}
@@ -313,7 +321,8 @@
           <button class="btn btn-sm" style="margin-left:8px" @click="resumeReply(true)">离线恢复并执行</button>
         </div>
 
-        <div v-if="detail.recovery?.no_local_execution" class="alert alert-info small" data-testid="no-local-test">
+        <div v-if="detail.recovery?.can_rename" class="alert alert-info small">模型已返回测试，目标文件重名。本次未执行本地测试、覆盖率或变异。</div>
+        <div v-else-if="detail.recovery?.no_local_execution" class="alert alert-info small" data-testid="no-local-test">
           <strong>本地测试未执行。</strong>
           <span v-if="detail.recovery.deadline_before_generation">云端剩余时间不足，未开始生成，也没有可供离线恢复的回复。{{ aupNeedsAttention(detail) ? '请先核实关机状态和账单。' : '请降低最大输出或延长运行时间后重新预检。' }}</span>
           <span v-else>没有生成可执行测试文件，因此没有本地执行摘要。</span>
@@ -1130,6 +1139,7 @@ import RoundReview from './RoundReview.vue'
 import RunStatus from './RunStatus.vue'
 import TestFindings from './TestFindings.vue'
 import OfflineReplyPanel from './OfflineReplyPanel.vue'
+import RenameReplyPanel from './RenameReplyPanel.vue'
 import { renderMarkdown } from '../markdown'
 
 const props = defineProps({

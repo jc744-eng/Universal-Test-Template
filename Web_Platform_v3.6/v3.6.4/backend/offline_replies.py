@@ -323,6 +323,12 @@ def save_draft(root, rid, preview_id):
     info = preview(root,rid)
     if not preview_id or info.get("preview_id")!=preview_id or not info.get("can_save"):
         raise ValueError("预览已失效或快照缺失，请重新预览。")
+    return _publish(root, rid, preview_id, info)
+
+
+def _publish(root, rid, preview_id, info):
+    rename = "renames" in info
+    targets = info["focus_files"] if rename else [info["target"]]
     source_bytes = _read(root, "run.json", 16 * 1024 * 1024)
     if _hash(source_bytes) != info["settings_sha256"]:
         raise ValueError("实验配置已经变化，请重新预览。")
@@ -336,10 +342,11 @@ def save_draft(root, rid, preview_id):
     keys = ("framework","test_dir","test_dirs","source_encoding","test_command","coverage_command",
             "mutation_command","baseline_command","report_patterns","run_exclude","timeout_seconds",
             "coverage_timeout_seconds","mutation_timeout_seconds","mutmut_workers","defect_limit",
-            "defect_seed","requirements_mode","test_origin","language","scan_exclude","project_name")
+            "defect_seed","requirements_mode","test_origin","language","scan_exclude","project_name",
+            "module_roots","mutation_threads","mutation_timeout_constant","test_scope")
     settings = {k:source[k] for k in keys if k in source}
     settings.update(variant="离线恢复 · "+rid,model_mode="offline",model="本地恢复草稿",
-                    focus_files=[info["target"]], status="generated", offline_recovery=True,
+                    focus_files=targets, status="generated", offline_recovery=True,
                     runs_root=str(root.parent), template_version=runner.TEMPLATE_VERSION)
     with tempfile.TemporaryDirectory(dir=root.parent,prefix=".restore-") as tmp:
         draft = Path(tmp) / destination.name
@@ -350,18 +357,22 @@ def save_draft(root, rid, preview_id):
             raise ValueError("快照已变化，请重新预览。")
         try:
             with ZipFile(snapshot) as archive:
-                archive.getinfo(info["target"])
+                for target in targets:
+                    archive.getinfo(target)
         except (BadZipFile, KeyError) as exc:
             raise ValueError("快照损坏或缺少目标源码，已阻止保存。") from exc
-        payload=json.dumps({"files":[{"path":info["path"],"content":info["code"]}]},ensure_ascii=False)
+        files = info["payload"] if rename else [{"path":info["path"],"content":info["code"]}]
+        payload=json.dumps({"files":files},ensure_ascii=False)
         runner.save_tests(draft,snapshot,payload,settings.get("test_dirs") or settings.get("test_dir") or "tests",
-                          expected_path=info["path"],target=info["target"])
+                          expected_path=info.get("path"),target=info.get("target",""))
         # A recovered draft is not a second generation. Preserve the bound
         # prompt when available, otherwise label the local provenance explicitly.
         prompt_hash = info["prompt_sha256"]
         if not re.fullmatch("[0-9a-f]{64}",prompt_hash):
             raise ValueError("提示词摘要无效。")
         rel_prompt = Path("batch_prompts") / f"{rid}-{prompt_hash[:12]}.txt"
+        if rename:
+            rel_prompt = Path("prompt.txt")
         if os.path.lexists(root/rel_prompt):
             prompt = _read(root,rel_prompt,bridge.MAX_MODEL_REPLY_BYTES)
             if _hash(prompt)!=prompt_hash:
@@ -372,6 +383,14 @@ def save_draft(root, rid, preview_id):
         settings["prompt_sha256"]=_hash(prompt)
         if os.path.lexists(root/"requirements.txt"):
             (draft/"requirements.txt").write_bytes(_read(root,"requirements.txt",bridge.MAX_MODEL_REPLY_BYTES))
+        if rename:
+            inputs = draft/"requirements.txt"
+            if (_hash(inputs.read_bytes()) if inputs.exists() else None) != info["requirements_sha256"]:
+                raise ValueError("需求已变化，请重新预览。")
+            settings["file_renames"] = info["renames"]
+            settings["rename_reason"] = info["reason"]
+            settings["recovery_parent"] = root.name
+            settings["original_reply_sha256"] = info["sha256"]
         for name in ("coverage_command","baseline_command","mutation_command"):
             settings.setdefault(name,[])
         settings.setdefault("defect_limit", 0)
@@ -380,11 +399,174 @@ def save_draft(root, rid, preview_id):
         if not settings.get("test_command"):
             raise ValueError("缺少本地测试命令，请下载代码并核对。")
         runner.save_experiment_settings(draft,settings)
-        runner.save_json(draft/"offline_recovery.json",dict(parent=root.name,request_id=rid,
-                         original_sha256=info["sha256"],draft_sha256=_hash(info["code"].encode()),
-                         truncated=info["truncated"],discarded_chars=len(info["discarded"]),
-                         test_count=info["test_count"],preview_id=preview_id))
+        audit = dict(parent=root.name,request_id=rid,original_sha256=info["sha256"],preview_id=preview_id)
+        if rename:
+            if preview_rename(root)["preview_id"] != preview_id:
+                raise ValueError("来源记录已变化，请重新预览。")
+            from datetime import datetime, timezone
+            audit.update({k:info[k] for k in ("renames","reason","snapshot_sha256","settings_sha256",
+                        "requirements_sha256","prompt_sha256","suggestions","focus_files")})
+            audit.update(confirmed_at=datetime.now(timezone.utc).isoformat(), new_model_calls=0,
+                         files_sha256={item["path"]:_hash((draft/"generated_tests"/item["path"]).read_bytes())
+                                       for item in files})
+            runner.preflight_attempt(draft)
+        else:
+            audit.update(draft_sha256=_hash(info["code"].encode()),truncated=info["truncated"],
+                         discarded_chars=len(info["discarded"]),test_count=info["test_count"])
+        runner.save_json(draft/"offline_recovery.json", audit)
         if os.path.lexists(destination):
             raise ValueError("该离线草稿已存在，请刷新实验列表。")
         draft.rename(destination)
     return {"experiment":destination.name,"executed":False}
+
+
+def _suffix(name):
+    """Preserve discovery suffixes when proposing a new name."""
+    return next((s for s in ("_test.py", "_test.go", ".spec.ts", ".test.ts", ".test.js",
+                ".spec.js", ".test.tsx", ".test.jsx", ".test.mjs", ".test.cjs", "Tests.cs",
+                "Test.java", "Test.kt") if name.endswith(s)), Path(name).suffix)
+
+
+def _rename_check(old, new, dirs, code):
+    path = Path(model_output.validate_test_path(new, dirs))
+    if (path.parent.as_posix() != Path(old).parent.as_posix() or
+            new.casefold() == old.casefold() or not new.endswith(_suffix(old)) or
+            not re.fullmatch(r"[\w][\w .-]{0,178}", path.name) or
+            (new.endswith(".py") and not (path.name.startswith("test_") or path.name.endswith("_test.py")))):
+        raise ValueError("请仅在原目录更改测试文件名，保留测试发现规则和原扩展名。")
+    if new.endswith(".java") and re.search(r"\bpublic\s+(?:(?:final|abstract|sealed)\s+)*(?:class|enum|interface|record)\b", code):
+        raise ValueError("Java public 类型名与文件名绑定，请按新路径重新生成并核对类型。")
+
+
+def _conflict_noted(root):
+    if os.path.lexists(root / "file_conflict.json"):
+        return True
+    # Older merged AUP runs stored the reason only on the rejected request.
+    message = "目标与已有项目文件冲突"
+    if message in str(_record(root,"run.json").get("failure_reason","")):
+        return True
+    if not os.path.lexists(root/"batch_results.json"):
+        return False
+    batch = _record(root,"batch_results.json")
+    return batch.get("batch_mode")=="merged" and any(
+        isinstance(r,dict) and message in str(r.get("rejection_reason") or r.get("error_message"))
+        for r in (batch.get("requests") or []))
+
+
+def _rename_inputs(root):
+    """Bind an entire single reply. Never turn a feedback patch into a full suite."""
+    if any(os.path.lexists(root / p) for p in (
+            "generated_files.json", "generated_tests", "reviewed_tests", "attempts", "model_reply_retry.txt", "base_tests.json", "revision_meta.json")):
+        raise ValueError("已有执行、测试或多次修复回复，不能按单次生成恢复。")
+    source = _record(root, "run.json")
+    if (source.get("status") != "failed" or source.get("offline_recovery")
+            or source.get("design_role") == "revision" or source.get("revision_round")):
+        raise ValueError("只支持失败的完整生成回复，改进补丁不能单独恢复。")
+    raw = _read(root, "model_reply.txt", bridge._effective_max_reply_bytes())
+    sha = _hash(raw)
+    if not raw.strip() or bridge._reply_content_state(root) is not True:
+        raise ValueError("无法确认原始回复，请检查记录和摘要。")
+    if os.path.lexists(root / "batch_results.json"):
+        batch = _record(root, "batch_results.json")
+        rows = batch.get("requests")
+        if (batch.get("batch_mode") != "merged" or not isinstance(rows, list) or len(rows)!=1
+                or rows[0].get("status")!="rejected" or rows[0].get("raw_reply_sha256")!=sha):
+            raise ValueError("批次不是可核对的单次拒收记录。")
+    if os.path.lexists(root / "file_conflict.json"):
+        if _record(root,"file_conflict.json").get("reply_sha256") != sha:
+            raise ValueError("回复与重名记录不一致。")
+    elif (not _conflict_noted(root)
+          or _record(root, "model_reply_parse.json").get("raw_sha256") != sha):
+        raise ValueError("无法核实历史重名记录。")
+    text = raw.decode("utf-8-sig")
+    if "\0" in text or sanitize.redact_text(text) != text:
+        raise ValueError("回复含敏感或非法内容，已停止恢复。")
+    dirs = source.get("test_dirs") or source.get("test_dir") or "tests"
+    parsed = model_output.parse_reply(text, allowed_test_dirs=dirs)
+    checked = model_output.validate_files_for_target(parsed["files"], test_dirs=dirs)
+    files = {item["path"]:item["content"] for item in checked}
+    focus = source.get("focus_files")
+    if not isinstance(focus, list) or not focus:
+        raise ValueError("无法核实目标源码范围。")
+    targets = [model_output.validate_relative_project_path(t) for t in focus]
+    with ZipFile(_file(root,"project_snapshot.zip")) as z:
+        occupied, folders = bridge.runner.snapshot_names(z)
+        for name in targets:
+            z.getinfo(name)
+    suggestions = {}
+    taken = occupied | folders
+    reserved = taken | {n.casefold() for n in files}
+    for name, code in files.items():
+        if any(p.as_posix().casefold() in occupied for p in Path(name).parents):
+            raise ValueError("上级目录已被文件占用，不能仅改文件名。")
+        if name.casefold() not in taken:
+            continue
+        suffix = _suffix(name)
+        if not suffix:
+            raise ValueError("缺少可校验的文件扩展名。")
+        for i in range(1,10001):
+            new = f"{name[:-len(suffix)]}_{i:03d}{suffix}"
+            if suffix == ".py" and not Path(new).name.startswith("test_"):
+                new = Path(new).with_name("test_"+Path(new).name).as_posix()
+            if new.casefold() not in reserved:
+                _rename_check(name, new, dirs, code)
+                suggestions[name] = new
+                reserved.add(new.casefold())
+                break
+        else:
+            raise ValueError("没有找到可用文件名。")
+    if not suggestions:
+        raise ValueError("当前项目快照未发现同名文件。")
+    prompt = _read(root,"prompt.txt",bridge.MAX_MODEL_REPLY_BYTES)
+    if not prompt or source.get("prompt_sha256") != _hash(prompt):
+        raise ValueError("原提示词缺失或与记录不一致。")
+    requirements = (_read(root,"requirements.txt",bridge.MAX_MODEL_REPLY_BYTES)
+                    if os.path.lexists(root/"requirements.txt") else None)
+    bound = dict(sha256=sha, settings_sha256=_hash(_read(root,"run.json",16*1024*1024)),
+                 snapshot_sha256=_snapshot_digest(root), prompt_sha256=_hash(prompt),
+                 requirements_sha256=_hash(requirements) if requirements is not None else None,
+                 suggestions=suggestions, focus_files=targets, files=list(files))
+    binding = _hash(json.dumps([root.name,bound], sort_keys=True).encode())
+    return dict(bound, preview_id=binding), files, dirs, occupied, folders
+
+
+def _verified_rename(root):
+    try:
+        return _rename_inputs(root)
+    except (BadZipFile, KeyError, TypeError, AttributeError, OSError, RecursionError, UnicodeError, RuntimeError) as exc:
+        raise ValueError("回复或项目快照无法核实，已停止恢复。") from exc
+
+
+def preview_rename(root):
+    return _verified_rename(root)[0]
+
+
+def can_rename(root):
+    try:
+        if not _conflict_noted(root):
+            return False
+        preview_rename(root)
+        return True
+    except (TypeError, ValueError, OSError, RecursionError, RuntimeError):
+        return False
+
+
+def save_rename(root, preview_id, mapping, reason):
+    info, files, dirs, occupied, folders = _verified_rename(root)
+    if preview_id != info["preview_id"]:
+        raise ValueError("预览已失效，请重新预览。")
+    if (not isinstance(mapping,dict) or set(mapping) != set(info["suggestions"])
+            or any(not isinstance(n,str) or sanitize.redact_text(n)!=n for n in mapping.values())):
+        raise ValueError("请为每个冲突项指定新文件名，不要修改其他文件。")
+    reason = reason.strip()
+    if not reason or len(reason)>200 or not reason.isprintable() or reason != sanitize.redact_text(reason):
+        raise ValueError("请填写不含凭据的修改原因，最多 200 字。")
+    payload = []
+    for old, code in files.items():
+        name = mapping.get(old,old)
+        if old in mapping:
+            _rename_check(old,name,dirs,code)
+        payload.append(dict(path=name,content=code))
+    model_output.validate_files_for_target(payload,test_dirs=dirs,existing_files=occupied,existing_dirs=folders)
+    info.update(renames=mapping, reason=reason, payload=payload)
+    return _publish(root, "rename", preview_id, info)

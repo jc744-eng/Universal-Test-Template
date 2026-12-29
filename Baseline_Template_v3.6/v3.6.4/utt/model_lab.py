@@ -655,6 +655,7 @@ def recovery_hint(kind: str) -> str:
         "truncated": "模型输出达到 max_tokens 被截断：原始回复已保存，可调大 max_tokens 或缩小范围后重试。",
         "empty_response": "模型返回空正文：检查模型/网关是否只返回 reasoning 或被内容过滤；原始响应元数据与错误记录已保留。",
         "reply_too_large": "模型回复超过大小上限：已在读取阶段中止且未自动重试；请调大 UTT_MAX_MODEL_REPLY_MB/UTT_MAX_MODEL_REPLY_BYTES，或缩小请求范围后重试。",
+        "existing_file_conflict": "请查看关联实验，预览重名文件并重命名另存。保留原实验，不需要再次推理。若无法安全改名，请调整输出路径后再生成。",
         "invalid_tests": "模型回复未通过测试文件校验。请保留原始回复，先核对格式和完整性。可用时尝试离线解析，内容不完整时需重新生成。",
     }.get(kind, "检查错误信息后重试。")
 

@@ -151,6 +151,7 @@ export const api = {
   reviseRun: (expName, payload) => postJson(`/api/runs/${encodeURIComponent(expName)}/revise`, payload),
   executeDraft: (expName, payload) => postJson(`/api/runs/${encodeURIComponent(expName)}/execute`, payload),
   measureContribution: (expName, payload) => postJson(`/api/runs/${encodeURIComponent(expName)}/contribution`, payload),
+  renameReply: (expName, payload) => postJson('/api/runs/' + encodeURIComponent(expName) + '/rename-reply', payload),
   offlineReply: (expName, payload) => postJson(`/api/runs/${encodeURIComponent(expName)}/offline-reply`, payload),
   resumeReply: (expName, payload) => postJson(`/api/runs/${encodeURIComponent(expName)}/resume-reply`, payload),
   saveReviewedTests: (expName, payload) => postJson(`/api/runs/${encodeURIComponent(expName)}/tests`, payload, 'PUT'),

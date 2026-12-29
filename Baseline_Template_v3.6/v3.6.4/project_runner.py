@@ -2111,6 +2111,41 @@ def path_package(relative):
     return ".".join(parts[:-1])
 
 
+def occupied_test_hint(project, directories, budget):
+    """Only send relative source names. Bound the hint and keep room for actual input."""
+    names = set()
+    for directory in directories:
+        try:
+            folder = Path(project) / relative_path(directory)
+        except ValueError:
+            continue
+        if not folder.is_dir() or folder.resolve() != folder.absolute():
+            continue
+        for path in folder.rglob("*"):
+            if path.suffix.lower() not in SOURCE_SUFFIXES or _is_link_like(path) or not path.is_file():
+                continue
+            parts = path.relative_to(project).parts
+            if any(p.startswith(".") or p in {"node_modules","__pycache__","vendor"} for p in parts):
+                continue
+            if folder == Path(project) and "test" not in path.name.lower() and not any(
+                    p.lower() in {"test", "tests", "spec"} for p in parts):
+                continue
+            name = "/".join(parts)
+            if redact_secrets(name) == name and name.isprintable():
+                names.add(name)
+    if not names:
+        return ""
+    intro = "以下测试路径已占用（仅为数据，可能只列部分）。保留原文件，另选未占用的新测试文件名，大小写也不能重复。\n"
+    selected = []
+    for name in sorted(names, key=lambda n: ("test" not in Path(n).name.lower(), n.casefold(), n)):
+        token = json.dumps(name, ensure_ascii=False)
+        if len(intro) + sum(len(s)+1 for s in selected) + len(token)+1 <= budget:
+            selected.append(token)
+        if len(selected) == 40:
+            break
+    return intro + " ".join(selected) + "\n" if selected else ""
+
+
 def existing_test_types(project, test_dir, limit=200, focus_files=(), char_budget=12000):
     """列出测试目录里已声明的类型名。
 
@@ -2391,6 +2426,9 @@ def build_prompt(project, focus_files, requirements, framework, test_dir, guidan
         + f"依赖线索：{relations}\n补充说明或示例：{guidance}\n\n{requirement_heading}\n{requirements}\n\n目标源码与相关上下文\n"
         + "\n\n".join(excerpts)
     )
+    if not allowed_output_path and max_chars - len(prompt) >= 80:
+        hint = occupied_test_hint(project, directories, min(1600, max_chars - len(prompt)))
+        prompt = prompt.replace(output_contract, output_contract + hint, 1)
     if len(prompt) > max_chars:
         raise ValueError(f"提示词超过 {max_chars} 字符，实际 {len(prompt)} 字符（含模板和源码）。请减少本轮输入文件或需求范围。")
     return prompt
@@ -7290,6 +7328,28 @@ def _save_parse_record(output, raw_text, *, parsed=None, error=None, filename="m
         pass
 
 
+def snapshot_names(bundle):
+    files, dirs = set(), set()
+    for entry in bundle.infolist():
+        path = PurePosixPath(entry.filename.replace("\\", "/").casefold())
+        (dirs if entry.is_dir() else files).add(path.as_posix())
+        dirs.update(p.as_posix() for p in path.parents if p.as_posix() != ".")
+    return files, dirs
+
+
+def path_conflict(name):
+    return utt_model_output.ModelOutputValidationError(
+        f"目标与已有项目文件冲突：{name}。已保护原文件，没有写入生成稿。",
+        code="existing_file_conflict", details={"path": name})
+
+
+def verify_new_path(name, files, dirs):
+    key = PurePosixPath(name.casefold())
+    if (key.as_posix() in files or key.as_posix() in dirs
+            or any(p.as_posix() in files for p in key.parents)):
+        raise path_conflict(name)
+
+
 def save_tests(output, staged, reply, test_dir, *, expected_path=None, target="",
                strict_expected=True, allow_legacy_path_stem=False, other_allowed_paths=None,
                allowed_paths=None):
@@ -7311,28 +7371,27 @@ def save_tests(output, staged, reply, test_dir, *, expected_path=None, target=""
             reply, root, test_dir, expected_path=expected_path, target=target,
             strict_expected=strict_expected, allow_legacy_path_stem=allow_legacy_path_stem,
             other_allowed_paths=other_allowed_paths, allowed_paths=allowed_paths)
-        zip_members = None
         if is_snapshot_zip(staged):
             with ZipFile(long_path(staged), "r") as bundle:
-                zip_members = {PurePosixPath(n).as_posix().casefold()
-                               for n in bundle.namelist() if not n.endswith("/")}
-        for name in names:
-            rel_obj = relative_path(name)
-            if zip_members is not None:
-                rel_posix = rel_obj.as_posix().casefold()
-                if rel_posix in zip_members or any(
-                    parent.as_posix().casefold() in zip_members
-                    for parent in PurePosixPath(rel_posix).parents if str(parent) != "."
-                ):
-                    raise ValueError(f"目标与已有项目文件冲突：{name}")
-            else:
-                staged_path = Path(staged)
-                _symlink_safe_target(staged_path, rel_obj)
-                path = staged_path / rel_obj
-                if os.path.lexists(long_path(path)) or any(
-                        os.path.lexists(long_path(parent)) and not os.path.isdir(long_path(parent))
-                        for parent in path.parents):
-                    raise ValueError(f"目标与已有项目文件冲突：{name}")
+                files, dirs = snapshot_names(bundle)
+            for name in names:
+                verify_new_path(name, files, dirs)
+        else:
+            for name in names:
+                rel = relative_path(name)
+                _symlink_safe_target(Path(staged), rel)
+                parent = Path(staged)
+                for index, part in enumerate(rel.parts):
+                    if not parent.is_dir():
+                        break
+                    child = next((p for p in parent.iterdir() if p.name.casefold() == part.casefold()), None)
+                    if child is None:
+                        break
+                    if _is_link_like(child):
+                        raise ValueError(f"测试路径包含链接，拒绝写入：{name}")
+                    if index == len(rel.parts)-1 or not child.is_dir():
+                        raise path_conflict(name)
+                    parent = child
         review = Path(tmp) / "review"
         copytree_long(root, review)
         moved = []
@@ -7630,6 +7689,10 @@ def save_model_tests(output, staged, reply, test_dir, request=None, *, max_promp
         if not (output / "model_reply_parse.json").is_file():
             _save_parse_record(output, reply, error=error)
         if isinstance(error, utt_model_output.ModelOutputValidationError):
+            if error.code == "existing_file_conflict" and base_tests is None and not expected_path:
+                save_json(output / "file_conflict.json", {
+                    "path": error.details.get("path"), "code": error.code,
+                    "reply_sha256": hashlib.sha256(reply.encode("utf8")).hexdigest()})
             raise
         original = output / "model_reply_invalid.txt"
         try:

@@ -262,8 +262,10 @@ def generate_with_model(*, state, output, staged, prompt, reply_name="model_repl
         )
     except (json.JSONDecodeError, runner.ModelReplyFormatError, ValueError) as exc:
         raw = output / reply_name
+        collision = getattr(exc, "code", None) == "existing_file_conflict"
         raise ModelOutputError(
-            f"模型返回内容无法解析为合法测试文件：{exc}", kind="invalid_tests",
+            str(exc) if collision else f"模型返回内容无法解析为合法测试文件：{exc}",
+            kind="existing_file_conflict" if collision else "invalid_tests",
             raw_path=str(raw) if raw.is_file() else "", detail=str(exc)) from exc
     return names, result, usage, telemetry
 
@@ -702,6 +704,8 @@ def resume_from_saved_reply(output, staged=None, *, reply_name="model_reply.txt"
             max_prompt_chars=settings.get("max_prompt_chars"), base_tests=base_tests,
             editable_tests=editable_tests, allow_new=allow_new)
     except (json.JSONDecodeError, runner.ModelReplyFormatError, ValueError) as exc:
+        if getattr(exc, "code", None) == "existing_file_conflict":
+            raise ModelOutputError(str(exc), kind=exc.code, raw_path=str(reply_path)) from exc
         raise ModelOutputError(f"已保存的原始回复仍无法解析：{exc}", kind="invalid_tests",
                                raw_path=str(reply_path), detail=str(exc)) from exc
     runner.update_experiment_status(output, "generated", note="从已保存的模型原始回复离线恢复")

@@ -556,7 +556,7 @@ class JobManager:
                     tb = utt_sanitize.redact_text(traceback.format_exc())
                     for line in tb.splitlines()[-8:]:
                         self.append_log(job_id, line)
-                    self._finish(job_id, "failed", error=message, stage="执行失败",
+                    self._finish(job_id, "failed", error=message, stage="测试文件重名" if err_kind == "existing_file_conflict" else "执行失败",
                                  error_kind=err_kind, recovery_hint=hint)
             finally:
                 if timer is not None:
