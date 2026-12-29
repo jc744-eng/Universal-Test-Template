@@ -417,6 +417,11 @@ def main():
     try:
         check_policy_sources(raw)
         settings = runner.normalize_practice_settings(raw)
+        # The immutable snapshot keeps its detected module scope. This field
+        # is intentionally not a user-configurable normalization option.
+        roots = raw.get("module_roots")
+        if isinstance(roots, list) and all(isinstance(root, str) for root in roots):
+            settings["module_roots"] = list(roots)
         if job_ref:
             settings["sample_job_ref"] = job_ref
         if settings.get("model_mode") == "local":

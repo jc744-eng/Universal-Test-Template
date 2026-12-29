@@ -139,6 +139,13 @@ def test_sampling_side_effects(experiment, client, mock_model, monkeypatch):
         created = set(folder.parent.iterdir()) - existing
         assert len([p for p in created if (p/"run.json").is_file()]) == 2
         assert len(mock_model.requests) - start == 2
+        roots = json.loads(original)["module_roots"]
+        assert roots and source.read_bytes() == original
+        for run in (p for p in created if (p/"run.json").is_file()):
+            assert json.loads((run/"run.json").read_bytes())["module_roots"] == roots
+            attempt = repeat_sampling.runner.latest_attempt(run)
+            summary = json.loads((attempt/"execution_summary.json").read_bytes())
+            assert summary["settings"]["module_roots"] == roots
         print(protocol, entry, "unlimited control, two samples and two calls")
 
 
@@ -155,3 +162,32 @@ def test_before_normalization(tmp_path, monkeypatch, layer, limit):
     with pytest.raises(SystemExit, match="上限"):
         repeat_sampling.main()
 
+
+@pytest.mark.parametrize("planned", [False, True])
+@pytest.mark.parametrize("roots", [["."], ["pkg/a", "模块 乙"], [], None, "invalid", ["ok", 7]])
+def test_repeat_module_scope(tmp_path, monkeypatch, planned, roots):
+    """Only the archived top-level list is evidence of detected modules."""
+    raw = dict(model_mode="api", model="probe", endpoint="http://127.0.0.1:1",
+               test_command=["pytest"], options={"module_roots": ["override"]})
+    if roots is not None:
+        raw["module_roots"] = roots
+    original = json.dumps(raw).encode()
+    (tmp_path / "run.json").write_bytes(original)
+    (tmp_path / "prompt.txt").write_text("probe", encoding="utf8")
+    if planned:
+        (tmp_path / "merged_batches.json").write_text("{}", encoding="utf8")
+        (tmp_path / "project_plan.json").write_text('{"batches":[{}]}', encoding="utf8")
+        (tmp_path / "batches" / "batch-01").mkdir(parents=True)
+    monkeypatch.setattr(sys, "argv", ["repeat_sampling.py", str(tmp_path), "--times", "1"])
+    monkeypatch.setattr(repeat_sampling, "resolve_api_key", lambda cfg: "")
+    seen = []
+
+    def capture(base, prompt, settings, *args, **kwargs):
+        seen.append(settings.get("module_roots"))
+        return base, None, {"use_cases": 1, "line_ratio": 1}
+
+    monkeypatch.setattr(repeat_sampling, "sample_plan_once" if planned else "sample_once", capture)
+    repeat_sampling.main()
+    expected = roots if isinstance(roots, list) and all(isinstance(x, str) for x in roots) else None
+    assert seen == [expected]
+    assert (tmp_path / "run.json").read_bytes() == original

@@ -114,7 +114,7 @@
           <RevisionView v-else-if="page === 'revision'" :runs-dir="runsDir" :experiments="experiments" :env="env"
             :preselect-exp="repairTargetExp" @job-started="openJob" @toast="showToast" />
         </KeepAlive>
-        <ExperimentsView v-if="page === 'experiments'" ref="expViewRef" :runs-dir="runsDir" :review-drafts="reviewDrafts"
+        <ExperimentsView v-if="page === 'experiments'" ref="expViewRef" :runs-dir="runsDir" :refresh-key="refreshKey" :review-drafts="reviewDrafts"
           :experiments="experiments" :env="env" :open-name="pendingOpen" :open-attempt="pendingAttempt" :after-delete="afterDelete"
           @opened="pendingOpen = ''" @organized="applyOrganization" @refresh="refreshAll" @job-started="openJob" @new-experiment="newExperiment"
           @jump-repair="openRevision" @go-compare="openCompare" @toast="showToast" />

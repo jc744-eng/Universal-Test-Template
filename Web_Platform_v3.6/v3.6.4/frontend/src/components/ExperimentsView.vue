@@ -1138,6 +1138,7 @@ const props = defineProps({
   env: { type: Object, default: () => ({}) },
   openName: { type: String, default: '' },
   openAttempt: { type: String, default: '' },
+  refreshKey: { type: Number, default: 0 },
   afterDelete: Function,
   reviewDrafts: { type: Map, default: () => reactive(new Map()) },
 })
@@ -1890,6 +1891,31 @@ async function openDetail(name, attempt = '') {
     emit('toast', { type: 'error', msg: e.message })
   }
 }
+
+// A job can finish while its report is being read. Refresh in place so
+// background updates never reset the selected test, draft or action form.
+watch(() => props.refreshKey, async (_, __, onCleanup) => {
+  const current = detail.value
+  if (!current) return
+  const token = detailRequestToken
+  const directory = props.runsDir
+  const attempt = selectedAttempt.value || ''
+  let expired = false
+  onCleanup(() => { expired = true })
+  const stillOpen = () => !expired && token === detailRequestToken &&
+    directory === props.runsDir && detail.value === current && selectedAttempt.value === attempt
+  try {
+    const fresh = await api.getRunDetail(current.name, directory, attempt)
+    if (!stillOpen()) return
+    detail.value = fresh
+    selectedAttempt.value = fresh.attempt || ''
+    if (!currentTests.value.some(f => f.path === testFile.value)) {
+      testFile.value = currentTests.value[0]?.path || ''
+    }
+  } catch (e) {
+    if (stillOpen()) emit('toast', { type: 'error', msg: '报告刷新失败，仍显示上次结果。' + e.message })
+  }
+})
 
 async function reloadDetail() {
   if (!detail.value) return
