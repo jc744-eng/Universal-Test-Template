@@ -8,11 +8,13 @@
 
 ![从生成基线测试到改进测试、比较参数](guide/images/paths.png)
 
-[三项实践图文说明书](guide/README.md) · [设置参考](REFERENCE.md) · [代码结构](ARCHITECTURE.md) · [参与开发](CONTRIBUTING.md) · [数据与安全](SECURITY.md) · [第三方组件](THIRD_PARTY_NOTICES.md)
+[三项实践图文说明书](guide/README.md) · [下载 PDF](https://github.com/jc744-eng/Universal-Test-Template/releases/download/R34.15-docs.1/UTT-v4.0-R34.15-Guide.pdf) · [设置参考](REFERENCE.md) · [代码结构](ARCHITECTURE.md) · [参与开发](CONTRIBUTING.md) · [数据与安全](SECURITY.md) · [第三方组件](THIRD_PARTY_NOTICES.md)
 
-**R34.15 · Windows 路径兼容**　[下载科研预览版](https://github.com/jc744-eng/Universal-Test-Template/releases/tag/R34.15)。右键 ZIP 选择「全部解压」，把目标直接改为可写的空目录，例如 `D:\UTT`或`C:\UTT`。无需修改注册表。若解压中断，请保留原目录，用原始 ZIP 重新解压到新的短目录。
+**R34.15 · Windows 路径兼容**　[下载科研预览版（含新版说明书）](https://github.com/jc744-eng/Universal-Test-Template/releases/tag/R34.15-docs.1)。右键 ZIP 选择「全部解压」，把目标直接改为可写的空目录，例如 `D:\UTT` 或 `C:\UTT`。无需修改注册表。若解压中断，请保留原目录，用原始 ZIP 重新解压到新的短目录。
 
-Windows 新实验用短编号保存，工作台仍显示完整名称，已有目录保持原样。启动时会检查安装路径。提交实验前会检查项目、依赖、测试副本和报告路径，发现过长时提示如何缩短。未启用长路径时，实验路径的安全上限为 250 个 UTF-16 代码单元。自由生成的文件名按 32 个字符预估，执行前再按实际清单检查。第三方工具创建的目录可能超出估算。
+Windows 新实验用短编号保存，工作台仍显示完整名称，已有目录保持原样。打开「实验与报告」中的实验，在「结果概览」展开「运行配置与路径」，就能找到实验文件夹。详见[路径提示与查找实验图解](guide/README.md#windows-paths)。
+
+启动时会检查安装路径。提交实验前会检查项目、依赖、测试副本和报告路径，发现过长时提示如何缩短。未启用长路径时，实验路径的安全上限为 250 个 UTF-16 代码单元。自由生成的文件名按 32 个字符预估，执行前再按实际清单检查。第三方工具创建的目录可能超出估算。
 
 **R34.14** 生成测试文件时遇到重名，可在关联实验中预览冲突、填写原因并另存草稿，手动核验后再执行。项目原文件和失败记录会保留，无需再次调用模型。旧版记录需能核实完整回复和项目快照。详见[重名文件恢复与适用条件](guide/README.md#file-conflict)。离线使用时请打开 guide/index.html 第 12 节。
 
@@ -32,7 +34,7 @@ Windows 新实验用短编号保存，工作台仍显示完整名称，已有目
 
 工作台在你自己的电脑上运行，需要先下载并启动。只想看看界面和操作流程，可以直接阅读[三项实践图文说明书](guide/README.md)，无需安装。
 
-[下载 R34.15 科研预览版](https://github.com/jc744-eng/Universal-Test-Template/releases/tag/R34.15)。请选择一个 ZIP。Windows 用户建议解压到 D:\UTT 或 C:\UTT 等可写的空目录，避免不同版本混放。
+[下载 R34.15 科研预览版](https://github.com/jc744-eng/Universal-Test-Template/releases/tag/R34.15-docs.1)。请选择一个 ZIP。Windows 用户建议解压到 D:\UTT 或 C:\UTT 等可写的空目录，避免不同版本混放。
 
 如果下载的是 **Windows x64 便携版**，请全部解压后双击最外层 `启动工作台.cmd`，无需另装工作台使用的 Python 和依赖。启动器会自动选择空闲端口。测试 Java、Go 等项目仍需对应的工具链和项目依赖。
 

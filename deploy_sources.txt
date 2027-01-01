@@ -428,6 +428,7 @@ guide/images/p3-mode.png
 guide/images/p3-temperature.png
 guide/images/paths.png
 guide/images/profiles.png
+guide/images/report-path.png
 guide/images/review-versions.png
 guide/images/workspace.png
 guide/index.html

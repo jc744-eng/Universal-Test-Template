@@ -114,6 +114,7 @@ footer a:first-child { color: var(--muted) }
   .site-link { width: 100%; order: 3 }
   .eyebrow { font-size: .73rem }
 }
+.print-continuation { display: none }
 @page { size: A4; margin: 13mm 14mm 14mm }
 @media print {
   :root { font-size: 10.7pt; line-height: 1.68; background: white; print-color-adjust: exact; -webkit-print-color-adjust: exact }
@@ -121,6 +122,10 @@ footer a:first-child { color: var(--muted) }
   .layout { display: block; padding: 0; margin: 0 }
   .chapter { display: flex; flex-direction: column; min-height: 266mm; padding: 0; margin: 0; border: 0; border-radius: 0; box-shadow: none }
   .chapter + .chapter { break-before: page }
+  .print-continuation { display: block }
+  .print-continuation footer { margin-top: 30px }
+  .print-continuation .eyebrow { break-before: page }
+  #file-conflict { font-size: 18pt }
   .eyebrow { padding-bottom: 10px; font-size: 9.5pt }
   h1, h2 { font-size: 21pt; margin: 18px 0 8px }
   h1 { font-size: 27pt }
