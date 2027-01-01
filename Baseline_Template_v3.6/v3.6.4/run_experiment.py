@@ -115,6 +115,7 @@ def experiment_inputs(state):
     """传给生命周期入口的最小配置；完整执行设置仍在各阶段写 run.json。"""
     return {key: state.get(key) for key in (
         "variant", "design_id", "design_role", "model", "model_tag", "focus_files",
+        "context_files", "test_dir", "test_dirs", "run_exclude", "model_mode", "aup_batch_mode",
         "project_dir", "framework", "scope_mode", "pair_id", "expected_n",
     )}
 
@@ -2293,6 +2294,8 @@ def run_practice1(cfg, dry_run=False):
     inventory = _prepare_inventory(state)
     expected = runner.experiment_folder_name(experiment_inputs(state),
                                               role=state.get("design_role") or "baseline")
+    if os.name == "nt":
+        runner.preflight_paths(state["project_dir"], Path(state["runs_dir"]) / expected, state)
     print("扫描完成 · 尚未创建实验目录 · 预期目录", expected,
           "· 索引文件", len(inventory["files"]), "· API 超时", state["api_timeout"], "秒")
     if dry_run:

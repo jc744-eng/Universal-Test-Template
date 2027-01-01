@@ -23,6 +23,10 @@ def main():
         parser.error("请使用 python -I -B setup_workbench.py")
     if sys.version_info < (3, 11):
         parser.error("请使用 64 位 Python 3.11 或更高版本")
+    if os.name == "nt" and not args.verify_env:
+        sys.path.insert(0, str(ROOT))
+        from start import check_windows_installation
+        check_windows_installation()
     if args.locked and (sys.implementation.name != "cpython" or sys.version_info[:2] != (3, 14)
                         or sysconfig.get_platform() != "win-amd64" or sysconfig.get_config_var("Py_GIL_DISABLED")):
         parser.error("--locked 仅适用于标准 Windows x64 CPython 3.14。其他环境请省略此选项。")

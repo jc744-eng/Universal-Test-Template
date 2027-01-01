@@ -537,10 +537,10 @@ def experiment_display_name(settings, *, role=None, round_no=0, page=1, sample_i
 
 
 def experiment_folder_name(settings, *, role=None, round_no=0, page=1, sample_index=None):
-    """生成 `<YYYYMMDD>_<配置组:16>_<角色>[_<模型标签:8>]_<4位ID>` 目录名。
-
-    目录名是给人看的短标签；完整 variant/角色/模型写进 display_name 与 run.json。
-    """
+    """Windows 自动分配短编号，其他系统沿用日期和标签。完整名称保存在 run.json。"""
+    if os.name == "nt":
+        # IDs are independent of the mutable title and the workspace's display number.
+        return "e" + uuid.uuid4().hex[:8]
     role = role or settings.get("design_role") or "baseline"
     tag = "experiment"
     for candidate in (settings.get("variant"), settings.get("design_id"),
@@ -856,9 +856,22 @@ def exists_long(path):
     return os.path.exists(long_path(path))
 
 
-def longest_relative_path(project):
-    """项目内最长相对路径长度；用于在实验开始前估算最坏产物路径。"""
+def path_units(path):
+    """Win32 counts UTF-16 code units, not Unicode code points."""
+    text = str(path)
+    if os.name == "nt" and not text.isascii():
+        return len(text.encode("utf-16-le", "surrogatepass")) // 2
+    return len(text)
+
+
+def longest_relative_path(project, exclude=None):
+    """Mirror snapshot and execution exclusions, including glob patterns and links."""
     project = Path(project)
+    patterns = tuple(IGNORED) + tuple(RUN_EXCLUDE if exclude is None else exclude)
+
+    def skip(name):
+        return any(fnmatch.fnmatch(name, pattern) for pattern in patterns)
+
     if is_snapshot_zip(project):
         longest = 0
         with ZipFile(long_path(project), "r") as bundle:
@@ -866,19 +879,23 @@ def longest_relative_path(project):
                 if name.endswith("/"):
                     continue
                 parts = PurePosixPath(name).parts
-                if any(part in {*IGNORED, *RUN_EXCLUDE} for part in parts[:-1]):
+                if any(skip(part) for part in parts):
                     continue
-                longest = max(longest, len(name))
+                longest = max(longest, path_units(name))
         return longest
     root = long_path(project)
     longest = 0
-    for directory, dirnames, filenames in os.walk(root):
+    def unreadable(error):
+        raise PathBudgetError("无法检查项目目录，请确认目录可读，或将项目副本放到更短的路径。") from error
+    for directory, dirnames, filenames in os.walk(root, onerror=unreadable):
         dirnames[:] = [name for name in dirnames
-                       if name not in {*IGNORED, *RUN_EXCLUDE}]
+                       if not skip(name) and not is_link_like(Path(directory) / name)]
         for filename in filenames:
+            if skip(filename) or is_link_like(Path(directory) / filename):
+                continue
             full = os.path.join(directory, filename)
             relative = os.path.relpath(full, root).replace(os.sep, "/")
-            longest = max(longest, len(relative))
+            longest = max(longest, path_units(relative))
     return longest
 
 
@@ -886,8 +903,8 @@ def projected_path_length(experiment, longest_relative,
                           attempt_name="run-001-original-20261208-120000"):
     """按实验根、attempt 名和项目最长相对路径估算最坏产物路径。"""
     experiment = Path(experiment)
-    return (len(os.path.abspath(str(experiment))) + 1 + len("attempts") + 1
-            + len(attempt_name) + 1 + int(longest_relative) + PATH_REPORT_RESERVE)
+    return (path_units(os.path.abspath(str(experiment))) + 1 + len("attempts") + 1
+            + path_units(attempt_name) + 1 + int(longest_relative) + PATH_REPORT_RESERVE)
 
 
 def windows_long_paths_enabled():
@@ -898,7 +915,7 @@ def windows_long_paths_enabled():
         import winreg
         with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\FileSystem") as key:
             value, _ = winreg.QueryValueEx(key, "LongPathsEnabled")
-            return bool(value)
+            return value == 1
     except OSError:
         return False
 
@@ -914,14 +931,56 @@ def check_path_budget(experiment, longest_relative, attempt_name="run-001-origin
     limit = effective_path_limit()
     if projected > limit:
         raise PathBudgetError(
-            f"实验目录预计最长路径约 {projected} 字符，超过安全上限 {limit}"
-            f"（{'系统已开启长路径，放宽软上限' if limit > PATH_SOFT_LIMIT else f'Windows 上限 260，预留 {260 - PATH_SOFT_LIMIT} 字符'}）。\n"
-            f"实验目录：{os.path.abspath(str(experiment))}\n"
-            "可选补救：\n"
-            "  1. 把 runs_dir 换到更短的根目录（例如 D:\\rt）；\n"
-            "  2. 在配置里设置更短的 variant 或 model_tag（如 ds41f）；\n"
-            "  3. 旧 revision-drafts 草稿请迁到 runs 根目录（新 Notebook 已改为同级）。")
+            f"测试文件或报告的路径预计最长 {projected}，超过安全上限 {limit}。"
+            f"请至少缩短 {projected - limit} 个字符。可缩短实验空间名或测试子目录，"
+            "也可将原始压缩包重新解压到可写的短目录（如 D:\\UTT）。"
+            "请保留已有实验。使用 Notebook 或命令行时也可缩短 runs_dir。")
     return projected
+
+
+def preflight_paths(project, experiment, settings, *, generated=None, exclude=()):
+    """Check the source, temporary build tree and archived outputs before paid work."""
+    project = Path(project)
+    focus = list(settings.get("focus_files") or ())
+    context = list(settings.get("context_files") or ())
+    selected = max(map(path_units, focus), default=0)
+    if os.name != "nt":
+        return check_path_budget(experiment, selected or longest_relative_path(project))
+
+    run_exclude = settings.get("run_exclude")
+    patterns = tuple(exclude) + tuple(RUN_EXCLUDE if run_exclude is None else run_exclude)
+    longest = longest_relative_path(project, patterns)
+    limit = effective_path_limit()
+    source = path_units(project.absolute())
+    if not is_snapshot_zip(project):
+        source += 1 + max(longest, selected, max(map(path_units, context), default=0))
+    if limit == PATH_SOFT_LIMIT and source > limit:
+        raise PathBudgetError(
+            f"项目或依赖文件的路径最长 {source}，超过安全上限 {limit}。"
+            f"请把项目副本放到较短的目录（如 D:\\p），或缩短项目内的目录层级，至少减少 {source-limit} 个字符。")
+
+    if generated is not None:
+        tests = max(map(path_units, generated), default=0)
+    elif (settings.get("model_mode") == "aup" and settings.get("aup_batch_mode") == "independent"
+          and focus):
+        plan = utt_aup_settings.plan_batch_requests(
+            focus, "independent", test_dir=settings.get("test_dir") or "tests",
+            framework=settings.get("framework") or "")
+        tests = max(map(path_units, plan["allowed_output_paths"].values()), default=0)
+    else:
+        # Free-form replies have no known filename yet. Recheck their actual names on receipt.
+        dirs = settings.get("test_dirs") or settings.get("test_dir") or "tests"
+        dirs = [dirs] if isinstance(dirs, str) else dirs
+        tests = max(map(path_units, dirs), default=0) + 1 + 32
+
+    work = execution_work_parent(Path(experiment) / "attempts" / "run-001-original-20261208-120000")
+    copied = path_units(Path(work) / "w-00000000" / "p") + 1 + max(longest, tests)
+    if limit == PATH_SOFT_LIMIT and copied > limit:
+        raise PathBudgetError(
+            f"测试副本中的项目或依赖路径预计最长 {copied}，超过安全上限 {limit}。"
+            f"请将项目内部目录或测试目录至少缩短 {copied-limit} 个字符，或使用更短的临时目录。")
+    # Ordinary dependencies only enter the temporary copy, not the archived reports.
+    return check_path_budget(experiment, max(selected or longest, tests))
 
 
 def longest_attempt_path(attempt):
@@ -929,12 +988,12 @@ def longest_attempt_path(attempt):
     attempt = Path(attempt)
     root_text = os.path.abspath(str(attempt))
     root_long = long_path(attempt)
-    longest = len(root_text)
+    longest = path_units(root_text)
     for directory, dirnames, filenames in os.walk(root_long):
         relative = os.path.relpath(directory, root_long)
         base = root_text if relative == "." else os.path.join(root_text, relative)
         for name in [*dirnames, *filenames]:
-            longest = max(longest, len(os.path.join(base, name)))
+            longest = max(longest, path_units(os.path.join(base, name)))
     return longest
 
 
@@ -1004,31 +1063,31 @@ def save_experiment_context(output, project_inventory, requirements, baseline, e
 
 def begin_experiment(project, runs, settings, *, role=None, round_no=0, page=1,
                      sample_index=None, parent=None, name=None, exclude=(), runs_root=None):
-    """创建带生命周期记录的新实验目录；目录名一眼能看出配置组和角色。"""
+    """创建实验目录。Windows 使用短编号，完整名称写入 run.json。"""
     project = Path(project).expanduser().resolve(strict=True)
     runs = Path(runs).resolve()
     if not (project.is_dir() or is_snapshot_zip(project)) or runs == project or (project.is_dir() and project in runs.parents):
         raise ValueError("待测项目须为目录或快照 ZIP，实验目录须位于项目目录之外。")
-    runs.mkdir(parents=True, exist_ok=True)
     settings = dict(settings or {})
     role = str(role or settings.get("design_role") or "baseline")
+    short_id = os.name == "nt" and not name
     name = str(name or experiment_folder_name(
         settings, role=role, round_no=round_no, page=page, sample_index=sample_index))
     name = re.sub(r"[\\/:*?\"<>|]+", "-", name).strip("-._") or "experiment"
     base_name = name
     output = runs / name
-    # 新版使用单文件 project_snapshot.zip，不再把整个项目平铺到实验目录；
-    # 指定了 focus_files 时只按目标文件估算归档路径，避免被项目里无关的超长文件路径误拦截。
-    focus_list = settings.get("focus_files") or []
-    budget_rel = max((len(str(f)) for f in focus_list), default=0) or longest_relative_path(project)
-    check_path_budget(output, budget_rel)
+    preflight_paths(project, output, settings, exclude=exclude)
+    runs.mkdir(parents=True, exist_ok=True)
     # 原子占位：并发任务同时创建同名实验时，只有一个能成功，其余自动追加随机后缀。
     for _collision in range(100):
         try:
             output.mkdir()
             break
         except FileExistsError:
-            output = runs / f"{base_name}-{uuid.uuid4().hex[:4]}"
+            output = runs / (experiment_folder_name(settings) if short_id
+                             else f"{base_name}-{uuid.uuid4().hex[:4]}")
+            if not short_id:
+                preflight_paths(project, output, settings, exclude=exclude)
     else:
         raise FileExistsError(f"无法创建实验目录：{base_name}")
     staged = output / SNAPSHOT_ZIP_NAME
@@ -8686,6 +8745,8 @@ def run_attempt(output, test_version="original", *, adapters=(), overrides=None,
     """执行一轮并维护实验状态 executing → executed；异常时标 failed。"""
     settings, generated_names = preflight_attempt(output, test_version, overrides=overrides)
     output = Path(output).resolve()
+    if os.name == "nt":
+        preflight_paths(project_snapshot_path(output), output, settings, generated=generated_names)
     update_experiment_status(output, "executing", note="第 6 节开始执行")
     try:
         result = _run_attempt(output, test_version, settings, generated_names, adapters=adapters,
@@ -8724,8 +8785,8 @@ def _run_attempt(output, test_version, settings, generated_names, *, adapters=()
         # 内核里可能残留旧命令；在执行前统一补上 RAT 跳过项，并让本轮记录反映实际命令。
         for key in ("baseline_command", "test_command", "coverage_command", "mutation_command"):
             settings[key] = maven_policy_command(settings.get(key) or [])
-    longest = max([len(str(name)) for name in generated_names]
-                  + [len(str(name)) for name in settings.get("focus_files") or []]
+    longest = max([path_units(name) for name in generated_names]
+                  + [path_units(name) for name in settings.get("focus_files") or []]
                   + [0])
     attempt = attempt_folder_name(output, test_version)
     try:
@@ -13850,9 +13911,6 @@ def notebook_configuration(project_root, requirements_text, requirements_file, m
         raise ValueError(f"未知附加配置：{unknown}")
     defaults.update(options)
     runs_hint = Path(defaults["runs_dir"]).expanduser().resolve()
-    if os.name == "nt" and len(str(runs_hint)) >= 40:
-        print(f"提示：实验根目录较长（{len(str(runs_hint))} 字符），深层测试报告可能超过 Windows 260 字符；"
-              '建议在附加设置把 runs_dir 设为短路径，例如 "D:/runs"。')
     if not project_root.strip() or not Path(project_root).expanduser().is_dir():
         raise ValueError("请在常用配置中填写有效的项目目录。")
     validate_model_identifier(model_id)
@@ -13966,6 +14024,9 @@ def notebook_configuration(project_root, requirements_text, requirements_file, m
             if defaults[key]:
                 defaults[key] = maven_policy_command(defaults[key])
 
+    expected_folder = experiment_folder_name({**defaults, "model": model_id, "project_dir": str(project_dir)}, role=role)
+    preflight_paths(project_dir, runs_hint / expected_folder,
+                    dict(defaults, model_mode=model_mode, framework=framework, test_dir=test_dir, test_dirs=directories))
     if model_mode not in {"local", "api", "aup"}:
         raise ValueError("model_mode 请选择 local、api 或 aup。")
     endpoint = (local_endpoint if model_mode == "local"
@@ -14039,15 +14100,7 @@ def notebook_configuration(project_root, requirements_text, requirements_file, m
     print("预检 · 模型", model, "· 接口", endpoint)
     print("预检 · 目标", "、".join(defaults["focus_files"]) if defaults["focus_files"] else "模型规划",
           "· 配置组", defaults["variant"] or "（未命名）")
-    expected_folder = experiment_folder_name(
-        {**defaults, "model": model, "project_dir": str(project_dir)}, role=role)
-    print("预检 · 预期实验目录", expected_folder, "（实际以创建时的时间戳为准）")
-    focus_list = defaults.get("focus_files") or []
-    budget_rel = max((len(str(f)) for f in focus_list), default=0) or longest_relative_path(project_dir)
-    try:
-        check_path_budget(runs_hint / expected_folder, budget_rel)
-    except PathBudgetError as exc:
-        raise PathBudgetError(f"第 1 节预检拦截：{exc}") from exc
+    print("路径预检通过。实验目录示例", expected_folder, "（以创建时的编号为准）")
     print("请核对以上信息；如填错，修改第 1 节后重跑本格，不要进入第 5 节。")
     result = {**defaults, "project_dir": project_dir, "requirements": requirements, "framework": framework,
               "test_dir": test_dir, "test_dirs": directories, "module_roots": module_roots,

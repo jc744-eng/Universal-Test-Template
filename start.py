@@ -71,9 +71,49 @@ def arguments(argv=None):
     return args
 
 
+_portable_checked = False
+
+
+def check_windows_installation(portable_root=None, files=None):
+    """Read manifests before creating state. Never change Windows policy or move a workspace."""
+    global _portable_checked
+    if os.name != "nt" or (_portable_checked and portable_root is None):
+        return
+    import json
+    import winreg
+    def units(path):
+        return len(str(path).encode("utf-16-le", "surrogatepass")) // 2
+    root = portable_root or ROOT
+    if portable_root is None:
+        names = (ROOT / "deploy_sources.txt").read_text(encoding="utf-8-sig").splitlines()
+    else:
+        names = list(files)
+        addon = root / "program/mutation-tools.json"
+        if addon.is_file():
+            names.extend("program/" + name for name in json.loads(addon.read_bytes())["files"])
+    longest = units(root) + 1 + max(map(units, names), default=0)
+    # Reserve room for a typical test file and its report under the default store.
+    example = WEB / "local-only/runs/default/e00000000/attempts/run-001-original-20260101-000000"
+    predicted = units(example) + 1 + len("tests/") + 32 + 24
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\FileSystem") as key:
+            enabled = winreg.QueryValueEx(key, "LongPathsEnabled")[0] == 1
+    except OSError:
+        enabled = False
+    advice = (r"请将原始 ZIP 全部解压到新的可写短目录（如 D:\UTT 或 C:\UTT），"
+              "保留旧目录和实验记录。无需改注册表。")
+    if not enabled and longest >= 260:
+        raise SystemExit(f"安装路径过长。最深的文件需要 {longest} 个字符，当前 Windows 最多支持 259 个。{advice}")
+    if longest > 250 or (not enabled and predicted > 250):
+        print(f"路径提示  安装文件最长 {longest}，常见实验产物预计 {predicted}。"
+              f"深层目录可能影响测试工具。{advice}", flush=True)
+    _portable_checked = portable_root is not None
+
+
 def verify_files():
     if not sys.flags.isolated:
         raise SystemExit("请运行 python -I -B start.py")
+    check_windows_installation()
     if sys.version_info < (3, 11):
         raise SystemExit("请使用 Python 3.11 或更高版本。")
     if not (DIST / "index.html").is_file() or not (TEMPLATE / "project_runner.py").is_file():

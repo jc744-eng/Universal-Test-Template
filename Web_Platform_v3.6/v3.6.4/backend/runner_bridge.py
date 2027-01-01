@@ -1486,6 +1486,12 @@ def _prepare_state(payload: dict[str, Any], *, baseline_dir: Path | None = None,
         check_workspace_project(str(project_dir), runs_dir_str)
     runs_dir = (resolve_runs_dir(runs_dir_str) if runs_dir_str else
                 project_runs_dir(str(project_dir), create=not preview))
+    if not preview and os.name == "nt":
+        runner.preflight_paths(project_dir, runs_dir / runner.experiment_folder_name(effective), {
+            "focus_files": focus_files, "context_files": effective.get("context_files"),
+            "test_dir": test_dir, "test_dirs": directories, "framework": framework,
+            "run_exclude": run_exclude, "model_mode": mode, "aup_batch_mode": checks.get("aup_batch_mode"),
+        })
     if not preview:
         runs_dir.mkdir(parents=True, exist_ok=True)
     state: dict[str, Any] = {
@@ -4094,6 +4100,9 @@ def prepare_revision(runs_dir_str, exp_name, payload, *, for_preflight=False):
         default_var = f"P2-Rev{revision_round}"
     round_variant = str(payload.get("revision_variant") or "").strip() or default_var
     previous_tests = source["tests"]
+    if os.name == "nt":
+        runner.preflight_paths(staged, runs_dir / runner.experiment_folder_name(state), state,
+                               generated=previous_tests)
     measuring_cloud = for_preflight and state["model_mode"] == "aup"
     initial_prompt = runner.build_prompt(
         staged, selected_focus, requirements, state["framework"], test_dir,

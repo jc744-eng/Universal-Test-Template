@@ -404,6 +404,7 @@ Web_Platform_v3.6/v3.6.4/tests/test_statistical_replay.py
 Web_Platform_v3.6/v3.6.4/tests/test_tool_downloads.py
 Web_Platform_v3.6/v3.6.4/tests/test_v3520_python.py
 Web_Platform_v3.6/v3.6.4/tests/test_v4.py
+Web_Platform_v3.6/v3.6.4/tests/test_windows_paths.py
 Web_Platform_v3.6/v3.6.4/tests/test_workspace_site.py
 Web_Platform_v3.6/v3.6.4/tests/test_workspaces_v4.py
 Web_Platform_v3.6/v3.6.4/workspace.py
